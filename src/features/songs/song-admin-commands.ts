@@ -1,6 +1,9 @@
 import { getPostgresConnection } from "@/features/postgres/postgres-connection-pool";
 import { createSongWithClient } from "@/features/songs/song-commands";
-import { enqueueSongGenerationJobs } from "@/features/songs/song-generation-queue";
+import {
+  createSongGenerationRunWithClient,
+  type SongGenerationMethod,
+} from "@/features/songs/song-generation-runs";
 import type { SongDetailDto } from "@/features/songs/song-types";
 
 export class InvalidSongDraftError extends Error {}
@@ -77,14 +80,16 @@ type CreateSongDraftInput = {
   versesText: string;
   languageCode?: string;
   tags?: string[];
+  generationMethod?: SongGenerationMethod;
+  storySeed?: string;
 };
 
-export type ReconcileSongVersesInput = {
+type ReconcileSongVersesInput = {
   songId: string;
   versesText: string;
 };
 
-export type ReconcileSongVersesResult = {
+type ReconcileSongVersesResult = {
   matchedVerseCount: number;
   significantMatchedVerseCount: number;
   insertedVerseCount: number;
@@ -157,14 +162,13 @@ export const createSongDraft = async (
       })),
     });
 
-    await enqueueSongGenerationJobs(
-      client,
-      song.id,
-      song.verses.map((verse) => ({
-        id: verse.id,
-        sequenceNumber: verse.sequenceNumber,
-      })),
-    );
+    const generationMethod = input.generationMethod ?? "legacy";
+    await createSongGenerationRunWithClient(client, {
+      songId: song.id,
+      method: generationMethod,
+      storySeed:
+        generationMethod === "story_anchored" ? input.storySeed : undefined,
+    });
 
     return song;
   });
@@ -508,7 +512,7 @@ export const reconcileSongVerses = async (
             'pending',
             0
           FROM UNNEST($2::uuid[]) AS input(verse_id)
-          ON CONFLICT (verse_id) DO NOTHING
+          ON CONFLICT DO NOTHING
         `,
         [input.songId, insertedVerseIds],
       );

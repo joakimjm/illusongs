@@ -4,6 +4,7 @@ import {
   createVerseIllustrationBasePrompt,
   createVerseIllustrationPrompt,
 } from "@/features/songs/song-generation-prompts";
+import { markSongGenerationRunReadyIfCompleteWithClient } from "@/features/songs/song-generation-runs";
 import type {
   SongGenerationJobStatus,
   SongGenerationJobSto,
@@ -21,6 +22,7 @@ type SongGenerationJobDto = {
   id: string;
   songId: string;
   verseId: string;
+  runId: string | null;
   additionalPromptDirection: string | null;
   status: SongGenerationJobStatus;
   attempts: number;
@@ -44,18 +46,18 @@ type SongGenerationJobListItem = SongGenerationJobDto & {
   songSlug: string;
   isPublished: boolean;
   verseIllustrationUrl: string | null;
-  conversationId: string | null;
 };
 
 export type ResetSongGenerationJobResult = {
   jobId: string;
   songId: string;
   verseId: string;
+  runId: string | null;
   imagePath: string | null;
   thumbnailPath: string | null;
 };
 
-export type SongGenerationPromptPreview = {
+type SongGenerationPromptPreview = {
   jobId: string;
   songId: string;
   verseId: string;
@@ -69,6 +71,7 @@ const JOB_COLUMNS = `
   id,
   song_id,
   verse_id,
+  run_id,
   additional_prompt_direction,
   status,
   attempts,
@@ -93,6 +96,7 @@ const mapJobStoToDto = (job: SongGenerationJobSto): SongGenerationJobDto => ({
   id: job.id,
   songId: job.song_id,
   verseId: job.verse_id,
+  runId: job.run_id,
   additionalPromptDirection: normalizeAdditionalPromptDirection(
     job.additional_prompt_direction,
   ),
@@ -184,8 +188,12 @@ export const enqueueSongGenerationJobs = async (
           status,
           attempts
         )
-        VALUES ($1, $2, 'pending', 0)
-        ON CONFLICT (verse_id) DO NOTHING
+        SELECT $1, $2, 'pending', 0
+        WHERE NOT EXISTS (
+          SELECT 1
+          FROM song_generation_jobs
+          WHERE verse_id = $2 AND run_id IS NULL
+        )
       `,
       [songId, verse.id],
     );
@@ -198,11 +206,33 @@ const claimJobRow = async (
   const result = await client.query<SongGenerationJobSto>(
     `
       SELECT ${JOB_COLUMNS}
-      FROM song_generation_jobs
-      WHERE status = 'pending'
+      FROM song_generation_jobs job
+      WHERE job.status = 'pending'
+        AND (
+          job.run_id IS NULL
+          OR (
+            EXISTS (
+              SELECT 1
+              FROM song_generation_runs run
+              WHERE run.id = job.run_id
+                AND run.status IN ('pending', 'in_progress')
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM song_generation_jobs earlier_job
+              JOIN song_verses earlier_verse
+                ON earlier_verse.id = earlier_job.verse_id
+              JOIN song_verses current_verse
+                ON current_verse.id = job.verse_id
+              WHERE earlier_job.run_id = job.run_id
+                AND earlier_verse.sequence_number < current_verse.sequence_number
+                AND earlier_job.status <> 'completed'
+            )
+          )
+        )
       ORDER BY
-        created_at ASC,
-        (SELECT sequence_number FROM song_verses WHERE id = verse_id) ASC
+        job.created_at ASC,
+        (SELECT sequence_number FROM song_verses WHERE id = job.verse_id) ASC
       FOR UPDATE SKIP LOCKED
       LIMIT 1
     `,
@@ -231,6 +261,22 @@ const claimJobRow = async (
   const updated = update.rows[0];
   if (!updated) {
     throw new Error("Failed to transition job to in_progress.");
+  }
+
+  if (updated.run_id) {
+    await client.query(
+      `
+        UPDATE song_generation_runs
+        SET
+          status = 'in_progress',
+          started_at = COALESCE(started_at, NOW()),
+          completed_at = NULL,
+          last_error = NULL,
+          updated_at = NOW()
+        WHERE id = $1 AND status IN ('pending', 'in_progress')
+      `,
+      [updated.run_id],
+    );
   }
 
   return updated;
@@ -267,6 +313,7 @@ type SongGenerationJobListRow = {
   id: string;
   song_id: string;
   verse_id: string;
+  run_id: string | null;
   additional_prompt_direction: string | null;
   status: SongGenerationJobStatus;
   attempts: number;
@@ -281,7 +328,6 @@ type SongGenerationJobListRow = {
   verse_sequence_number: number;
   verse_lyric_text: string;
   verse_illustration_url: string | null;
-  conversation_id: string | null;
 };
 
 const mapJobListRow = (
@@ -290,6 +336,7 @@ const mapJobListRow = (
   id: row.id,
   songId: row.song_id,
   verseId: row.verse_id,
+  runId: row.run_id,
   additionalPromptDirection: normalizeAdditionalPromptDirection(
     row.additional_prompt_direction,
   ),
@@ -306,7 +353,6 @@ const mapJobListRow = (
   verseSequence: row.verse_sequence_number,
   verseLyric: row.verse_lyric_text,
   verseIllustrationUrl: row.verse_illustration_url,
-  conversationId: row.conversation_id,
 });
 
 type JobListFilters = {
@@ -357,6 +403,7 @@ export const fetchSongGenerationJobList = async (
           j.id,
           j.song_id,
           j.verse_id,
+          j.run_id,
           j.additional_prompt_direction,
           j.status,
           j.attempts,
@@ -370,12 +417,10 @@ export const fetchSongGenerationJobList = async (
           s.is_published AS is_published,
           v.sequence_number AS verse_sequence_number,
           v.lyric_text AS verse_lyric_text,
-          v.illustration_url AS verse_illustration_url,
-          c.conversation_id AS conversation_id
+          v.illustration_url AS verse_illustration_url
         FROM song_generation_jobs j
         JOIN songs s ON s.id = j.song_id
         JOIN song_verses v ON v.id = j.verse_id
-        LEFT JOIN song_generation_conversations c ON c.song_id = j.song_id
         ${whereClause}
         ORDER BY
           j.created_at DESC,
@@ -395,7 +440,7 @@ export const markSongGenerationJobCompleted = async (
   const connection = getPostgresConnection();
 
   await connection.clientUsing(async (client) => {
-    const result = await client.query(
+    const result = await client.query<{ run_id: string | null }>(
       `
         UPDATE song_generation_jobs
         SET
@@ -404,12 +449,20 @@ export const markSongGenerationJobCompleted = async (
           last_error = NULL,
           updated_at = NOW()
         WHERE id = $1
+        RETURNING run_id
       `,
       [jobId],
     );
 
-    if (result.rowCount === 0) {
+    const updated = result.rows[0];
+    if (!updated) {
       throw new Error(`Song generation job ${jobId} not found.`);
+    }
+    if (updated.run_id) {
+      await markSongGenerationRunReadyIfCompleteWithClient(
+        client,
+        updated.run_id,
+      );
     }
   });
 };
@@ -421,7 +474,7 @@ export const markSongGenerationJobFailed = async (
   const connection = getPostgresConnection();
 
   await connection.clientUsing(async (client) => {
-    const result = await client.query(
+    const result = await client.query<{ run_id: string | null }>(
       `
         UPDATE song_generation_jobs
         SET
@@ -430,12 +483,28 @@ export const markSongGenerationJobFailed = async (
           last_error = $2,
           updated_at = NOW()
         WHERE id = $1
+        RETURNING run_id
       `,
       [jobId, errorMessage],
     );
 
-    if (result.rowCount === 0) {
+    const updated = result.rows[0];
+    if (!updated) {
       throw new Error(`Song generation job ${jobId} not found.`);
+    }
+    if (updated.run_id) {
+      await client.query(
+        `
+          UPDATE song_generation_runs
+          SET
+            status = 'failed',
+            completed_at = NULL,
+            last_error = $2,
+            updated_at = NOW()
+          WHERE id = $1
+        `,
+        [updated.run_id, errorMessage],
+      );
     }
   });
 };
@@ -466,6 +535,44 @@ export const resetSongGenerationJob = async (
       return null;
     }
 
+    if (job.run_id) {
+      const activeRunResult = await client.query<{
+        active_generation_run_id: string | null;
+        method: string | null;
+      }>(
+        `
+          SELECT song.active_generation_run_id, run.method
+          FROM songs song
+          LEFT JOIN song_generation_runs run ON run.id = $2
+          WHERE song.id = $1
+        `,
+        [job.song_id, job.run_id],
+      );
+      const runState = activeRunResult.rows[0];
+      if (runState?.active_generation_run_id === job.run_id) {
+        return null;
+      }
+      if (runState?.method === "story_anchored") {
+        const laterCompletedResult = await client.query<{ exists: boolean }>(
+          `
+            SELECT EXISTS (
+              SELECT 1
+              FROM song_generation_jobs later_job
+              JOIN song_verses later_verse ON later_verse.id = later_job.verse_id
+              JOIN song_verses current_verse ON current_verse.id = $2
+              WHERE later_job.run_id = $1
+                AND later_verse.sequence_number > current_verse.sequence_number
+                AND later_job.status = 'completed'
+            ) AS exists
+          `,
+          [job.run_id, job.verse_id],
+        );
+        if (laterCompletedResult.rows[0]?.exists) {
+          return null;
+        }
+      }
+    }
+
     const artifactResult = await client.query<{
       image_path: string | null;
       thumbnail_path: string | null;
@@ -473,10 +580,10 @@ export const resetSongGenerationJob = async (
       `
         SELECT image_path, thumbnail_path
         FROM song_generation_verse_artifacts
-        WHERE verse_id = $1
+        WHERE job_id = $1
         LIMIT 1
       `,
-      [job.verse_id],
+      [job.id],
     );
 
     await client.query(
@@ -508,26 +615,42 @@ export const resetSongGenerationJob = async (
         SET
           illustration_url = NULL,
           updated_at = NOW()
-        WHERE id = $1
+        WHERE id = $1 AND $2::uuid IS NULL
       `,
-      [job.verse_id],
+      [job.verse_id, job.run_id],
     );
 
     await client.query(
       `
         DELETE FROM song_generation_verse_artifacts
-        WHERE verse_id = $1
+        WHERE job_id = $1
       `,
-      [job.verse_id],
+      [job.id],
     );
+
+    if (job.run_id) {
+      await client.query(
+        `
+          UPDATE song_generation_runs
+          SET
+            status = 'pending',
+            completed_at = NULL,
+            last_error = NULL,
+            updated_at = NOW()
+          WHERE id = $1
+        `,
+        [job.run_id],
+      );
+    }
 
     return {
       jobId: job.id,
       songId: job.song_id,
       verseId: job.verse_id,
+      runId: job.run_id,
       imagePath: artifactResult.rows[0]?.image_path ?? null,
       thumbnailPath: artifactResult.rows[0]?.thumbnail_path ?? null,
-    } as ResetSongGenerationJobResult;
+    };
   });
 };
 
@@ -605,6 +728,7 @@ export const recordSongGenerationVerseArtifact = async (
         INSERT INTO song_generation_verse_artifacts (
           job_id,
           verse_id,
+          run_id,
           prompt,
           provider,
           model,
@@ -613,8 +737,20 @@ export const recordSongGenerationVerseArtifact = async (
           thumbnail_path,
           image_summary
         )
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-        ON CONFLICT (verse_id)
+        SELECT
+          job.id,
+          job.verse_id,
+          job.run_id,
+          $3,
+          $4,
+          $5,
+          $6,
+          $7,
+          $8,
+          $9
+        FROM song_generation_jobs job
+        WHERE job.id = $1 AND job.verse_id = $2
+        ON CONFLICT (job_id)
         DO UPDATE SET
           prompt = EXCLUDED.prompt,
           provider = EXCLUDED.provider,
@@ -628,6 +764,7 @@ export const recordSongGenerationVerseArtifact = async (
           id,
           job_id,
           verse_id,
+          run_id,
           prompt,
           provider,
           model,

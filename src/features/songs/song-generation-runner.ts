@@ -1,8 +1,4 @@
-import { getRequiredConfigValue } from "@/config";
-import {
-  getOpenAiImageModel,
-  isOpenAiImageGenerationEnabled,
-} from "@/features/songs/song-generation-config";
+import { getOpenAiImageModel } from "@/features/songs/song-generation-config";
 import { createVerseIllustrationPrompt } from "@/features/songs/song-generation-prompts";
 import {
   claimNextSongGenerationJob,
@@ -12,17 +8,16 @@ import {
   OPENAI_IMAGES_PROVIDER,
   runSongGenerationWithOpenAiImages,
 } from "@/features/songs/song-generation-runner-openai";
-import {
-  OPENROUTER_DEFAULT_MODEL,
-  OPENROUTER_PROVIDER,
-  runSongGenerationWithOpenRouter,
-} from "@/features/songs/song-generation-runner-openrouter";
 import { getSortedPreviousVerses } from "@/features/songs/song-generation-runner-shared";
 import type {
   SongGenerationJobClaim,
   SongGenerationRunResult,
   SongGenerationStrategyContext,
 } from "@/features/songs/song-generation-runner-types";
+import {
+  fetchSongGenerationArtifactsByRunId,
+  fetchSongGenerationRunById,
+} from "@/features/songs/song-generation-runs";
 import {
   fetchSongGenerationVerseArtifactsBySong,
   type SongGenerationVerseArtifactDto,
@@ -35,14 +30,6 @@ const createArtifactsMap = (
 ): Map<string, SongGenerationVerseArtifactDto> =>
   new Map(artifacts.map((artifact) => [artifact.verseId, artifact]));
 
-const resolveOpenRouterModel = (): string => {
-  const value = getRequiredConfigValue(
-    "OPENROUTER_MODEL",
-    OPENROUTER_DEFAULT_MODEL,
-  ).trim();
-  return value.length > 0 ? value : OPENROUTER_DEFAULT_MODEL;
-};
-
 const buildStrategyContext = async (
   claim: SongGenerationJobClaim,
   provider: string,
@@ -50,8 +37,14 @@ const buildStrategyContext = async (
 ): Promise<SongGenerationStrategyContext> => {
   const { job, song, verse } = claim;
   const jobStartedAt = Date.now();
+  const run = job.runId ? await fetchSongGenerationRunById(job.runId) : null;
+  if (job.runId && !run) {
+    throw new Error(`Song generation run ${job.runId} not found.`);
+  }
 
-  const artifacts = await fetchSongGenerationVerseArtifactsBySong(song.id);
+  const artifacts = job.runId
+    ? await fetchSongGenerationArtifactsByRunId(job.runId)
+    : await fetchSongGenerationVerseArtifactsBySong(song.id);
   const artifactsByVerseId = createArtifactsMap(artifacts);
 
   const prompt = createVerseIllustrationPrompt(
@@ -69,6 +62,7 @@ const buildStrategyContext = async (
     job,
     song,
     verse,
+    run,
     prompt,
     previousVerses,
     artifactsByVerseId,
@@ -81,13 +75,8 @@ const buildStrategyContext = async (
 
 export const processNextSongGenerationJob =
   async (): Promise<SongGenerationRunResult | null> => {
-    const useOpenAiImages = isOpenAiImageGenerationEnabled();
-    const provider = useOpenAiImages
-      ? OPENAI_IMAGES_PROVIDER
-      : OPENROUTER_PROVIDER;
-    const model = useOpenAiImages
-      ? getOpenAiImageModel()
-      : resolveOpenRouterModel();
+    const provider = OPENAI_IMAGES_PROVIDER;
+    const model = getOpenAiImageModel();
 
     const claim = await claimNextSongGenerationJob();
 
@@ -111,9 +100,5 @@ export const processNextSongGenerationJob =
       throw error;
     }
 
-    if (useOpenAiImages) {
-      return await runSongGenerationWithOpenAiImages(context);
-    }
-
-    return await runSongGenerationWithOpenRouter(context);
+    return await runSongGenerationWithOpenAiImages(context);
   };

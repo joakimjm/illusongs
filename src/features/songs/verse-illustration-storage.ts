@@ -28,11 +28,15 @@ export const buildVerseIllustrationObjectPath = (
   songId: string,
   verseId: string,
   variant: IllustrationVariant = "main",
+  generationRunId: string | null = null,
 ): string => {
   const normalizedSongId = sanitizeStorageSegment(songId);
   const normalizedVerseId = sanitizeStorageSegment(verseId);
+  const runSegment = generationRunId
+    ? `runs/${sanitizeStorageSegment(generationRunId)}/`
+    : "";
 
-  return `${normalizedSongId}/${normalizedVerseId}/${createIllustrationObjectName(
+  return `${normalizedSongId}/${runSegment}${normalizedVerseId}/${createIllustrationObjectName(
     variant,
   )}`;
 };
@@ -45,6 +49,7 @@ type UploadVerseIllustrationImageInput = {
   verseId: string;
   image: Uint8Array;
   variant?: IllustrationVariant;
+  generationRunId?: string | null;
 };
 
 export const uploadVerseIllustrationImage = async (
@@ -56,6 +61,7 @@ export const uploadVerseIllustrationImage = async (
     input.songId,
     input.verseId,
     input.variant ?? "main",
+    input.generationRunId ?? null,
   );
 
   const { error: uploadError } = await client.storage

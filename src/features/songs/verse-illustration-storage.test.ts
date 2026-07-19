@@ -20,3 +20,14 @@ test("buildVerseIllustrationObjectPath generates unique object names", () => {
 
   expect(firstPath).not.toBe(secondPath);
 });
+
+test("buildVerseIllustrationObjectPath scopes staged images to their run", () => {
+  const path = buildVerseIllustrationObjectPath(
+    "song-id",
+    "verse-id",
+    "main",
+    "run-id",
+  );
+
+  expect(path).toMatch(/^song-id\/runs\/run-id\/verse-id\/main-/);
+});

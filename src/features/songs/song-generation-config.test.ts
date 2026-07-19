@@ -4,15 +4,15 @@ import {
   getOpenAiImageModel,
   getOpenAiImageQuality,
   getOpenAiImageSize,
-  isOpenAiImageGenerationEnabled,
+  getOpenAiStoryPlanningModel,
 } from "./song-generation-config";
 
 const MANAGED_ENV_KEYS = [
-  "FEATURE_OPENAI_IMAGE_API",
   "OPENAI_IMAGE_SIZE",
   "OPENAI_IMAGE_QUALITY",
   "OPENAI_IMAGE_MODEL",
   "OPENAI_API_KEY",
+  "OPENAI_STORY_PLANNING_MODEL",
 ] as const;
 
 type ManagedKey = (typeof MANAGED_ENV_KEYS)[number];
@@ -57,19 +57,6 @@ afterEach(() => {
   restoreEnv(envSnapshot);
 });
 
-test("isOpenAiImageGenerationEnabled respects truthy values", () => {
-  expect(isOpenAiImageGenerationEnabled()).toBe(false);
-
-  setEnv("FEATURE_OPENAI_IMAGE_API", "1");
-  expect(isOpenAiImageGenerationEnabled()).toBe(true);
-
-  setEnv("FEATURE_OPENAI_IMAGE_API", "yes");
-  expect(isOpenAiImageGenerationEnabled()).toBe(true);
-
-  setEnv("FEATURE_OPENAI_IMAGE_API", "off");
-  expect(isOpenAiImageGenerationEnabled()).toBe(false);
-});
-
 test("getOpenAiImageSize enforces allowed values", () => {
   expect(getOpenAiImageSize()).toBe("1024x1536");
 
@@ -98,6 +85,13 @@ test("getOpenAiImageModel returns configured model or default", () => {
 
   setEnv("OPENAI_IMAGE_MODEL", "dall-e-3");
   expect(getOpenAiImageModel()).toBe("dall-e-3");
+});
+
+test("getOpenAiStoryPlanningModel returns configured model or default", () => {
+  expect(getOpenAiStoryPlanningModel()).toBe("gpt-5-mini");
+
+  setEnv("OPENAI_STORY_PLANNING_MODEL", "gpt-5.1-mini");
+  expect(getOpenAiStoryPlanningModel()).toBe("gpt-5.1-mini");
 });
 
 test("getOpenAiImageApiKey reads required secret", () => {

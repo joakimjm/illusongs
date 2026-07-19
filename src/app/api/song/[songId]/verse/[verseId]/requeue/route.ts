@@ -41,12 +41,16 @@ const findLatestJobForVerse = async (
   return await connection.clientUsing(async (client) => {
     const result = await client.query<{
       job_id: string;
+      run_id: string | null;
+      active_generation_run_id: string | null;
       slug: string;
       is_published: boolean;
     }>(
       `
         SELECT
           j.id AS job_id,
+          j.run_id AS run_id,
+          s.active_generation_run_id AS active_generation_run_id,
           s.slug AS slug,
           s.is_published AS is_published
         FROM song_generation_jobs j
@@ -59,7 +63,11 @@ const findLatestJobForVerse = async (
     );
 
     const row = result.rows[0];
-    if (!row || row.is_published) {
+    if (
+      !row ||
+      (row.is_published && row.run_id === null) ||
+      row.run_id === row.active_generation_run_id
+    ) {
       return null;
     }
 

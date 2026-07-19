@@ -56,7 +56,7 @@ export const fetchSongGenerationVerseArtifactsBySong = async (
           a.updated_at
         FROM song_generation_verse_artifacts a
         JOIN song_verses v ON v.id = a.verse_id
-        WHERE v.song_id = $1
+        WHERE v.song_id = $1 AND a.run_id IS NULL
         ORDER BY v.sequence_number
       `,
       [songId],

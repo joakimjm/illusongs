@@ -18,26 +18,27 @@ import {
 
 export {
   InvalidVerseIllustrationError,
+  SongVerseNotFoundError,
   VerseIllustrationProcessingError,
   VerseIllustrationUploadError,
-  SongVerseNotFoundError,
 };
 
-type SaveVerseIllustrationInput = {
+type StoreVerseIllustrationInput = {
   songId: string;
   verseId: string;
   imageData: ArrayBuffer;
+  generationRunId?: string | null;
 };
 
-type SaveVerseIllustrationResult = {
-  verse: SongVerseDto;
+export type StoredVerseIllustration = {
+  publicUrl: string;
   storagePath: string;
   thumbnailPath: string | null;
 };
 
-export const saveVerseIllustration = async (
-  input: SaveVerseIllustrationInput,
-): Promise<SaveVerseIllustrationResult> => {
+export const storeVerseIllustration = async (
+  input: StoreVerseIllustrationInput,
+): Promise<StoredVerseIllustration> => {
   const webpImage = await convertIllustrationToWebp({
     imageData: input.imageData,
   });
@@ -51,6 +52,7 @@ export const saveVerseIllustration = async (
     verseId: input.verseId,
     image: webpImage,
     variant: "main",
+    generationRunId: input.generationRunId,
   });
 
   let thumbnailUpload: { publicUrl: string; path: string } | null = null;
@@ -61,6 +63,7 @@ export const saveVerseIllustration = async (
       verseId: input.verseId,
       image: thumbnailImage,
       variant: "thumbnail",
+      generationRunId: input.generationRunId,
     });
   } catch (error) {
     await deleteVerseIllustrationImage(mainUpload.path).catch(() => {
@@ -69,15 +72,29 @@ export const saveVerseIllustration = async (
     throw error;
   }
 
+  return {
+    publicUrl: mainUpload.publicUrl,
+    storagePath: mainUpload.path,
+    thumbnailPath: thumbnailUpload?.path ?? null,
+  };
+};
+
+type SaveVerseIllustrationResult = StoredVerseIllustration & {
+  verse: SongVerseDto;
+};
+
+export const saveVerseIllustration = async (
+  input: StoreVerseIllustrationInput,
+): Promise<SaveVerseIllustrationResult> => {
+  const stored = await storeVerseIllustration(input);
   const verse = await updateVerseIllustrationUrl({
     songId: input.songId,
     verseId: input.verseId,
-    illustrationUrl: mainUpload.publicUrl,
+    illustrationUrl: stored.publicUrl,
   });
 
   return {
+    ...stored,
     verse: mapSongVerseStoToDto(verse),
-    storagePath: mainUpload.path,
-    thumbnailPath: thumbnailUpload?.path ?? null,
   };
 };

@@ -31,6 +31,8 @@ The project aims to bring song culture back into everyday family life through ar
 
 ## Song generation workflow
 
-- Create unpublished drafts through `POST /api/admin/songs` with `title` and a multiline `verses` payload. The server splits verses, stores them in order, and enqueues a `song_generation_jobs` row.
-- Trigger `GET /api/song-generation/dispatch` (e.g. via CRON) to process the next pending verse. Each call generates one illustration through OpenRouter, uploads it to Supabase Storage, records artifacts, and returns `204` when no work remains.
-- Configure `OPENROUTER_API_KEY` (and optional `OPENROUTER_BASE_URL`, `OPENROUTER_MODEL`, `OPENROUTER_HTTP_REFERER`, `OPENROUTER_APP_TITLE`) so the dispatcher can reach your chosen provider.
+- Create unpublished drafts through `POST /api/admin/songs` with `title`, a multiline `verses` payload, and an optional `generationMethod` (`legacy` by default or `story_anchored`). A story-anchored request may also include a short `storySeed`.
+- Every new image set is an isolated generation run. Trigger `GET /api/song-generation/dispatch` (for example via CRON) to process its verses sequentially; the endpoint returns `204` when no work remains.
+- `legacy` uses the existing verse-by-verse OpenAI image prompt. `story_anchored` first creates a structured whole-song plan and a canonical cast/world reference image, then uses that reference and the previous generated verse to preserve continuity.
+- Generated runs are staged. Admins can preview and explicitly activate a ready run from `/admin/songs`; active and published verse images remain unchanged until then.
+- Configure `OPENAI_API_KEY`. Optional overrides are `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_SIZE`, `OPENAI_IMAGE_QUALITY`, and `OPENAI_STORY_PLANNING_MODEL`.

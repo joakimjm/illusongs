@@ -4,9 +4,14 @@ import { HeroHeader } from "@/components/hero-header";
 import { PageShell } from "@/components/page-shell";
 import { Panel } from "@/components/panel";
 import { Body, Heading } from "@/components/typography";
+import { requireAdminUser } from "@/features/auth/require-admin-user";
 import { createSongDraft } from "@/features/songs/song-admin-commands";
 import { fetchAdminSongSummaries } from "@/features/songs/song-admin-queries";
 import { updateSongPublishStatus } from "@/features/songs/song-commands";
+import {
+  activateSongGenerationRun,
+  createSongGenerationRun,
+} from "@/features/songs/song-generation-runs";
 import SongDraftForm, { type SongDraftFormState } from "./song-draft-form";
 import { SongsTable } from "./songs-table";
 
@@ -20,9 +25,13 @@ const createSongDraftAction = async (
 ): Promise<SongDraftFormState> => {
   "use server";
 
+  await requireAdminUser();
+
   const title = formData.get("title");
   const verses = formData.get("verses");
   const tagsRaw = formData.get("tags");
+  const generationMethodRaw = formData.get("generationMethod");
+  const storySeedRaw = formData.get("storySeed");
 
   if (typeof title !== "string" || typeof verses !== "string") {
     return {
@@ -38,12 +47,22 @@ const createSongDraftAction = async (
           .map((tag) => tag.trim())
           .filter((tag) => tag.length > 0)
       : [];
+  const generationMethod =
+    generationMethodRaw === "story_anchored" ? "story_anchored" : "legacy";
+  const storySeed =
+    generationMethod === "story_anchored" &&
+    typeof storySeedRaw === "string" &&
+    storySeedRaw.trim().length > 0
+      ? storySeedRaw.trim()
+      : undefined;
 
   try {
     await createSongDraft({
       title,
       versesText: verses,
       tags,
+      generationMethod,
+      storySeed,
     });
     revalidatePath(SONGS_PATH);
     return {
@@ -78,6 +97,74 @@ const publishToggleAction = async (formData: FormData): Promise<void> => {
   await updateSongPublishStatus(songId, publish === "true");
   revalidatePath(SONGS_PATH);
   revalidatePath(`${PUBLIC_SONGS_PATH}/${slug}`);
+  revalidatePath(HOME_PATH);
+};
+
+const startGenerationRunAction = async (formData: FormData): Promise<void> => {
+  "use server";
+
+  await requireAdminUser();
+
+  const singleSongId = formData.get("songId");
+  const bulkSongIds = formData
+    .getAll("songIds")
+    .filter((value): value is string => typeof value === "string");
+  const songIds = Array.from(
+    new Set([
+      ...(typeof singleSongId === "string" ? [singleSongId] : []),
+      ...bulkSongIds,
+    ]),
+  ).filter((songId) => songId.length > 0);
+  const methodRaw = formData.get("generationMethod");
+
+  if (
+    songIds.length === 0 ||
+    (methodRaw !== "legacy" && methodRaw !== "story_anchored")
+  ) {
+    return;
+  }
+
+  const storySeedRaw = formData.get("storySeed");
+  const storySeed =
+    songIds.length === 1 &&
+    methodRaw === "story_anchored" &&
+    typeof storySeedRaw === "string" &&
+    storySeedRaw.trim().length > 0
+      ? storySeedRaw.trim()
+      : undefined;
+
+  await Promise.all(
+    songIds.map(async (songId) => {
+      await createSongGenerationRun({
+        songId,
+        method: methodRaw,
+        storySeed,
+      });
+    }),
+  );
+  revalidatePath(SONGS_PATH);
+};
+
+const activateGenerationRunAction = async (
+  formData: FormData,
+): Promise<void> => {
+  "use server";
+
+  await requireAdminUser();
+
+  const runId = formData.get("runId");
+  const slug = formData.get("slug");
+  if (typeof runId !== "string") {
+    return;
+  }
+
+  const run = await activateSongGenerationRun(runId);
+  revalidatePath(SONGS_PATH);
+  revalidatePath(`/admin/songs/${run.songId}/preview`);
+  revalidatePath(`/admin/songs/${run.songId}/runs/${run.id}/preview`);
+  if (typeof slug === "string") {
+    revalidatePath(`${PUBLIC_SONGS_PATH}/${slug}`);
+  }
   revalidatePath(HOME_PATH);
 };
 
@@ -130,7 +217,12 @@ const SongsAdminPage = async () => {
           </Body>
         </div>
         <div className="mt-6">
-          <SongsTable songs={songs} onTogglePublish={publishToggleAction} />
+          <SongsTable
+            songs={songs}
+            onTogglePublish={publishToggleAction}
+            onStartGenerationRun={startGenerationRunAction}
+            onActivateGenerationRun={activateGenerationRunAction}
+          />
         </div>
       </Panel>
     </PageShell>

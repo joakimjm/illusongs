@@ -18,6 +18,8 @@ type CreateSongDraftPayload = {
   verses: string;
   tags?: string[];
   languageCode?: string;
+  generationMethod: "legacy" | "story_anchored";
+  storySeed?: string;
 };
 
 export class InvalidSongDraftRequestError extends Error {}
@@ -52,12 +54,22 @@ export const parseCreateSongDraftPayload = (
     payload.languageCode.trim().length > 0
       ? payload.languageCode.trim()
       : undefined;
+  const generationMethod =
+    payload.generationMethod === "story_anchored" ? "story_anchored" : "legacy";
+  const storySeed =
+    generationMethod === "story_anchored" &&
+    typeof payload.storySeed === "string" &&
+    payload.storySeed.trim().length > 0
+      ? payload.storySeed.trim()
+      : undefined;
 
   return {
     title: titleValue.trim(),
     verses: versesValue,
     tags,
     languageCode,
+    generationMethod,
+    storySeed,
   };
 };
 
@@ -80,6 +92,8 @@ const handlers = createApiRoute({
         versesText: payload.verses,
         languageCode: payload.languageCode,
         tags: payload.tags,
+        generationMethod: payload.generationMethod,
+        storySeed: payload.storySeed,
       });
 
       return NextResponse.json({ song }, { status: 201 });

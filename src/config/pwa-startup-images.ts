@@ -8,8 +8,6 @@ export type StartupTarget = {
   readonly pixelRatio: number;
 };
 
-export const PWA_STARTUP_IMAGE_BACKGROUND = "#1b1009";
-
 export const PWA_STARTUP_IMAGE_TARGETS: readonly StartupTarget[] = [
   {
     name: "iphone-se",

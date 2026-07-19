@@ -12,9 +12,9 @@ import { registerDatabaseTestSuite } from "@/features/testing/database-test-harn
 import { withTestPool } from "@/features/testing/postgres-test-utils";
 
 const TABLES: readonly string[] = [
-  "song_generation_conversations",
   "song_generation_verse_artifacts",
   "song_generation_jobs",
+  "song_generation_runs",
   "song_tags",
   "song_verses",
   "songs",
@@ -40,7 +40,7 @@ test("slugifySongTitle normalizes diacritics", () => {
   expect(slug).toBe("sode-aender-i-skoven");
 });
 
-test("createSongDraft inserts unpublished song with pending generation job", async () => {
+test("createSongDraft inserts unpublished song with a legacy generation run", async () => {
   const song = await createSongDraft({
     title: "Test Sang",
     versesText: "Vers 1\nLinje 2\n\nVers 2",
@@ -57,11 +57,14 @@ test("createSongDraft inserts unpublished song with pending generation job", asy
       status: string;
       song_id: string;
       verse_id: string;
+      run_id: string;
+      method: string;
     }>(
       `
-        SELECT status, song_id, verse_id
-        FROM song_generation_jobs
-        ORDER BY created_at
+        SELECT job.status, job.song_id, job.verse_id, job.run_id, run.method
+        FROM song_generation_jobs job
+        JOIN song_generation_runs run ON run.id = job.run_id
+        ORDER BY job.created_at
       `,
     );
     return result.rows;
@@ -73,8 +76,37 @@ test("createSongDraft inserts unpublished song with pending generation job", asy
   jobs.forEach((row) => {
     expect(row.status).toBe("pending");
     expect(row.song_id).toBe(song.id);
+    expect(row.run_id.length).toBeGreaterThan(0);
+    expect(row.method).toBe("legacy");
     expect(expectedVerseIds.has(row.verse_id)).toBe(true);
   });
+});
+
+test("createSongDraft stores a story seed on an anchored generation run", async () => {
+  const song = await createSongDraft({
+    title: "Historien om månen",
+    versesText: "Første vers\n\nAndet vers",
+    generationMethod: "story_anchored",
+    storySeed: "Et barn og en ræv følger månen hjem.",
+  });
+
+  const run = await withTestPool(async (pool) => {
+    const result = await pool.query<{
+      method: string;
+      story_seed: string | null;
+    }>(
+      `
+        SELECT method, story_seed
+        FROM song_generation_runs
+        WHERE song_id = $1
+      `,
+      [song.id],
+    );
+    return result.rows[0];
+  });
+
+  expect(run?.method).toBe("story_anchored");
+  expect(run?.story_seed).toBe("Et barn og en ræv følger månen hjem.");
 });
 
 test("createSongDraft throws when verses are missing", async () => {

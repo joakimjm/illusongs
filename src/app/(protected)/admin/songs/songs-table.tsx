@@ -7,6 +7,13 @@ import { Button } from "@/components/button";
 import { FormField } from "@/components/form/field";
 import { Body } from "@/components/typography";
 import type { AdminSongSummary } from "@/features/songs/song-admin-queries";
+import {
+  BulkRedoModal,
+  getGenerationMethodLabel,
+  getRunMethodLabel,
+  RedoSongModal,
+  type SongGenerationAction,
+} from "./song-generation-controls";
 
 type SongSort =
   | "title_asc"
@@ -81,6 +88,8 @@ const sortSongs = (
 type SongsTableProps = {
   readonly songs: readonly AdminSongSummary[];
   readonly onTogglePublish: (formData: FormData) => Promise<void>;
+  readonly onStartGenerationRun: SongGenerationAction;
+  readonly onActivateGenerationRun: SongGenerationAction;
 };
 
 const DEFAULT_SORT: SongSort = "title_asc";
@@ -89,6 +98,8 @@ const DEFAULT_HIDE_PUBLISHED = true;
 export const SongsTable = ({
   songs,
   onTogglePublish,
+  onStartGenerationRun,
+  onActivateGenerationRun,
 }: SongsTableProps): JSX.Element => {
   const [draftSearchText, setDraftSearchText] = useState("");
   const [draftHidePublished, setDraftHidePublished] = useState(
@@ -100,6 +111,9 @@ export const SongsTable = ({
     DEFAULT_HIDE_PUBLISHED,
   );
   const [appliedSortBy, setAppliedSortBy] = useState<SongSort>(DEFAULT_SORT);
+  const [selectedSongIds, setSelectedSongIds] = useState<readonly string[]>([]);
+  const [redoSongId, setRedoSongId] = useState<string | null>(null);
+  const [isBulkRedoOpen, setIsBulkRedoOpen] = useState(false);
 
   const filteredSongs = useMemo(() => {
     const normalizedSearch = appliedSearchText.trim().toLowerCase();
@@ -138,6 +152,35 @@ export const SongsTable = ({
     setAppliedSearchText("");
     setAppliedHidePublished(DEFAULT_HIDE_PUBLISHED);
     setAppliedSortBy(DEFAULT_SORT);
+  };
+
+  const redoSong =
+    redoSongId === null
+      ? null
+      : (songs.find((song) => song.id === redoSongId) ?? null);
+  const allVisibleSongsSelected =
+    sortedSongs.length > 0 &&
+    sortedSongs.every((song) => selectedSongIds.includes(song.id));
+
+  const toggleSongSelection = (songId: string) => {
+    setSelectedSongIds((currentSongIds) =>
+      currentSongIds.includes(songId)
+        ? currentSongIds.filter((currentSongId) => currentSongId !== songId)
+        : [...currentSongIds, songId],
+    );
+  };
+
+  const toggleVisibleSongSelection = () => {
+    const visibleSongIds = sortedSongs.map((song) => song.id);
+    setSelectedSongIds((currentSongIds) => {
+      if (allVisibleSongsSelected) {
+        return currentSongIds.filter(
+          (songId) => !visibleSongIds.includes(songId),
+        );
+      }
+
+      return Array.from(new Set([...currentSongIds, ...visibleSongIds]));
+    });
   };
 
   return (
@@ -219,14 +262,42 @@ export const SongsTable = ({
         </div>
       </form>
 
+      <div className="mb-4 flex flex-col gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-stone-700 dark:bg-stone-900/40">
+        <Body size="sm" className="text-stone-600 dark:text-stone-300">
+          {selectedSongIds.length === 0
+            ? "Select songs to start a staged redo in bulk."
+            : `${selectedSongIds.length} ${selectedSongIds.length === 1 ? "song" : "songs"} selected.`}
+        </Body>
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          disabled={selectedSongIds.length === 0}
+          onClick={() => setIsBulkRedoOpen(true)}
+        >
+          Redo selected
+        </Button>
+      </div>
+
       <div className="-mx-4 overflow-x-auto sm:mx-0">
         <div className="inline-block min-w-full align-middle">
           <div className="overflow-hidden rounded-2xl border border-stone-200/80 bg-white/80 shadow-sm dark:border-stone-700/60 dark:bg-stone-900/40">
             <table className="min-w-full divide-y divide-stone-200/70 text-sm dark:divide-stone-800/60">
               <thead className="bg-stone-50 text-left text-xs font-semibold uppercase tracking-wide text-stone-500 dark:bg-stone-900 dark:text-stone-300">
                 <tr>
+                  <th className="w-12 px-4 py-3">
+                    <input
+                      type="checkbox"
+                      checked={allVisibleSongsSelected}
+                      onChange={toggleVisibleSongSelection}
+                      aria-label="Select all visible songs"
+                      className="h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-900"
+                    />
+                  </th>
                   <th className="px-4 py-3">Title</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Active method</th>
+                  <th className="px-4 py-3">Staged redo</th>
                   <th className="px-4 py-3">Verses</th>
                   <th className="px-4 py-3">Queued</th>
                   <th className="px-4 py-3">Manage</th>
@@ -241,6 +312,15 @@ export const SongsTable = ({
                       key={song.id}
                       className="transition hover:bg-stone-50 dark:hover:bg-stone-900/40"
                     >
+                      <td className="px-4 py-4">
+                        <input
+                          type="checkbox"
+                          checked={selectedSongIds.includes(song.id)}
+                          onChange={() => toggleSongSelection(song.id)}
+                          aria-label={`Select ${song.title}`}
+                          className="h-4 w-4 rounded border-stone-300 text-amber-600 focus:ring-amber-500 dark:border-stone-600 dark:bg-stone-900"
+                        />
+                      </td>
                       <td className="px-4 py-4 font-medium text-stone-900 dark:text-stone-100">
                         <Link
                           href={
@@ -268,6 +348,43 @@ export const SongsTable = ({
                           </Badge>
                         </div>
                       </td>
+                      <td className="px-4 py-4">
+                        <Badge
+                          variant={
+                            song.activeGenerationMethod === "story_anchored"
+                              ? "info"
+                              : "neutral"
+                          }
+                        >
+                          {getGenerationMethodLabel(
+                            song.activeGenerationMethod,
+                          )}
+                        </Badge>
+                      </td>
+                      <td className="px-4 py-4">
+                        {song.latestStagedRun ? (
+                          <div className="flex min-w-32 flex-col items-start gap-1.5">
+                            <Badge
+                              variant={
+                                song.latestStagedRun.status === "ready"
+                                  ? "success"
+                                  : song.latestStagedRun.status === "failed"
+                                    ? "error"
+                                    : "warning"
+                              }
+                            >
+                              {song.latestStagedRun.status.replaceAll("_", " ")}
+                            </Badge>
+                            <span className="text-xs text-stone-500 dark:text-stone-400">
+                              {getRunMethodLabel(song.latestStagedRun.method)}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-stone-500 dark:text-stone-400">
+                            None
+                          </span>
+                        )}
+                      </td>
                       <td className="px-4 py-4 text-stone-600 dark:text-stone-300">
                         {song.verseCount}
                       </td>
@@ -275,7 +392,7 @@ export const SongsTable = ({
                         {song.pendingJobs}
                       </td>
                       <td className="px-4 py-4">
-                        <div className="inline-flex items-center gap-2">
+                        <div className="flex min-w-max flex-wrap items-center gap-2">
                           <Button
                             as={Link}
                             href={`/admin/songs/${song.id}`}
@@ -284,6 +401,48 @@ export const SongsTable = ({
                           >
                             Edit lyrics
                           </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setRedoSongId(song.id)}
+                          >
+                            Redo
+                          </Button>
+                          {song.latestStagedRun?.status === "ready" ? (
+                            <>
+                              <Button
+                                as={Link}
+                                href={{
+                                  pathname: `/admin/songs/${song.id}/runs/${song.latestStagedRun.id}/preview`,
+                                }}
+                                variant="secondary"
+                                size="sm"
+                              >
+                                Preview redo
+                              </Button>
+                              <form action={onActivateGenerationRun}>
+                                <input
+                                  type="hidden"
+                                  name="runId"
+                                  value={song.latestStagedRun.id}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="songId"
+                                  value={song.id}
+                                />
+                                <input
+                                  type="hidden"
+                                  name="slug"
+                                  value={song.slug}
+                                />
+                                <Button type="submit" size="sm">
+                                  Activate
+                                </Button>
+                              </form>
+                            </>
+                          ) : null}
                           <form
                             action={onTogglePublish}
                             className="inline-flex items-center gap-2"
@@ -318,7 +477,7 @@ export const SongsTable = ({
                 })}
                 {sortedSongs.length === 0 ? (
                   <tr>
-                    <td colSpan={5} className="px-4 py-10 text-center">
+                    <td colSpan={8} className="px-4 py-10 text-center">
                       <Body
                         size="sm"
                         className="text-stone-500 dark:text-stone-400"
@@ -335,6 +494,23 @@ export const SongsTable = ({
           </div>
         </div>
       </div>
+
+      {redoSong ? (
+        <RedoSongModal
+          key={redoSong.id}
+          song={redoSong}
+          isOpen
+          onClose={() => setRedoSongId(null)}
+          action={onStartGenerationRun}
+        />
+      ) : null}
+
+      <BulkRedoModal
+        songIds={selectedSongIds}
+        isOpen={isBulkRedoOpen}
+        onClose={() => setIsBulkRedoOpen(false)}
+        action={onStartGenerationRun}
+      />
     </>
   );
 };

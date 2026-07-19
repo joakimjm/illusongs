@@ -31,7 +31,7 @@ export const SongRangePagination = ({
         const isPending = pendingIndex === index && !isActive;
         return (
           <button
-            key={`${group.label}-${index}`}
+            key={group.label}
             type="button"
             onClick={() => {
               setPendingIndex(index);

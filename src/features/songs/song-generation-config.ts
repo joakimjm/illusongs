@@ -1,4 +1,4 @@
-import { getRequiredConfigValue, isFeatureEnabled } from "@/config";
+import { getRequiredConfigValue } from "@/config";
 
 const OPENAI_IMAGE_SIZES = [
   "auto",
@@ -11,7 +11,7 @@ const OPENAI_IMAGE_SIZES = [
   "256x256",
 ] as const;
 
-export type OpenAiImageSize = (typeof OPENAI_IMAGE_SIZES)[number];
+type OpenAiImageSize = (typeof OPENAI_IMAGE_SIZES)[number];
 
 const OPENAI_IMAGE_QUALITIES = [
   "auto",
@@ -22,9 +22,10 @@ const OPENAI_IMAGE_QUALITIES = [
   "high",
 ] as const;
 
-export type OpenAiImageQuality = (typeof OPENAI_IMAGE_QUALITIES)[number];
+type OpenAiImageQuality = (typeof OPENAI_IMAGE_QUALITIES)[number];
 
 const OPENAI_DEFAULT_IMAGE_MODEL = "gpt-image-1";
+const OPENAI_DEFAULT_STORY_PLANNING_MODEL = "gpt-5-mini";
 const OPENAI_DEFAULT_IMAGE_SIZE: OpenAiImageSize = "1024x1536";
 const OPENAI_DEFAULT_IMAGE_QUALITY: OpenAiImageQuality = "high";
 
@@ -46,9 +47,6 @@ const pickOrDefault = <TValue extends string>(
   return fallback;
 };
 
-export const isOpenAiImageGenerationEnabled = (): boolean =>
-  isFeatureEnabled("FEATURE_OPENAI_IMAGE_API");
-
 export const getOpenAiImageApiKey = (): string =>
   getRequiredConfigValue("OPENAI_API_KEY");
 
@@ -58,6 +56,14 @@ export const getOpenAiImageModel = (): string => {
     OPENAI_DEFAULT_IMAGE_MODEL,
   ).trim();
   return value.length > 0 ? value : OPENAI_DEFAULT_IMAGE_MODEL;
+};
+
+export const getOpenAiStoryPlanningModel = (): string => {
+  const value = getRequiredConfigValue(
+    "OPENAI_STORY_PLANNING_MODEL",
+    OPENAI_DEFAULT_STORY_PLANNING_MODEL,
+  ).trim();
+  return value.length > 0 ? value : OPENAI_DEFAULT_STORY_PLANNING_MODEL;
 };
 
 export const getOpenAiImageSize = (): OpenAiImageSize =>

@@ -3,7 +3,6 @@
 import {
   createContext,
   type ReactNode,
-  useContext,
   useEffect,
   useRef,
   useState,
@@ -160,12 +159,4 @@ export const ToastProvider = ({ children }: ToastProviderProps) => {
       <ToastViewport toasts={toasts} onDismiss={dismissToast} />
     </ToastContext.Provider>
   );
-};
-
-export const useToast = () => {
-  const context = useContext(ToastContext);
-  if (!context) {
-    throw new Error("useToast must be used within a ToastProvider");
-  }
-  return context;
 };

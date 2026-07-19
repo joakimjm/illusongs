@@ -61,14 +61,6 @@ export const createBadRequestResponse = (detail?: string): Response =>
     { status: 400 },
   );
 
-export const createOkResponse = (): Response =>
-  NextResponse.json(
-    {
-      ok: true,
-    },
-    { status: 200 },
-  );
-
 export const createConflictResponse = (detail?: string): Response =>
   NextResponse.json(
     {

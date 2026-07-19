@@ -11,13 +11,14 @@ import {
   recordSongGenerationVerseArtifact,
   resetSongGenerationJob,
 } from "@/features/songs/song-generation-queue";
+import { createSongGenerationRun } from "@/features/songs/song-generation-runs";
 import { registerDatabaseTestSuite } from "@/features/testing/database-test-harness";
 import { withTestPool } from "@/features/testing/postgres-test-utils";
 
 const TABLES: readonly string[] = [
-  "song_generation_conversations",
   "song_generation_verse_artifacts",
   "song_generation_jobs",
+  "song_generation_runs",
   "song_tags",
   "song_verses",
   "songs",
@@ -177,7 +178,7 @@ test("recordSongGenerationVerseArtifact upserts metadata", async () => {
     jobId,
     verseId: verse?.id ?? "",
     prompt: "Prompt 1",
-    provider: "openrouter",
+    provider: "historical-provider",
     model: "model-1",
     imageUrl: "https://example.com/image1.webp",
     imagePath: "path-1",
@@ -193,7 +194,7 @@ test("recordSongGenerationVerseArtifact upserts metadata", async () => {
     jobId,
     verseId: verse?.id ?? "",
     prompt: "Prompt 2",
-    provider: "openrouter",
+    provider: "historical-provider",
     model: "model-2",
     imageUrl: "https://example.com/image2.webp",
     imagePath: "path-2",
@@ -308,7 +309,7 @@ test("resetSongGenerationJob clears illustration and requeues job", async () => 
           thumbnail_path,
           image_summary
         )
-        VALUES ($1, $2, 'Prompt', 'openrouter', 'model', $3, $4, $5, $6)
+        VALUES ($1, $2, 'Prompt', 'historical-provider', 'model', $3, $4, $5, $6)
       `,
       [
         job?.id ?? "",
@@ -358,6 +359,88 @@ test("resetSongGenerationJob clears illustration and requeues job", async () => 
   });
 
   expect(artifactCount).toBe(0);
+});
+
+test("resetSongGenerationJob preserves the active illustration for a staged run", async () => {
+  const song = await seedSongWithJobs(1);
+  const verseId = song.verses[0]?.id ?? "";
+  const run = await createSongGenerationRun({
+    songId: song.id,
+    method: "legacy",
+  });
+
+  const jobId = await withTestPool(async (pool) => {
+    await pool.query(
+      `UPDATE song_verses SET illustration_url = $2 WHERE id = $1`,
+      [verseId, "https://example.com/active.webp"],
+    );
+    const jobResult = await pool.query<{ id: string }>(
+      `SELECT id FROM song_generation_jobs WHERE run_id = $1`,
+      [run.id],
+    );
+    const stagedJobId = jobResult.rows[0]?.id ?? "";
+    await pool.query(
+      `
+        UPDATE song_generation_jobs
+        SET status = 'completed', completed_at = NOW()
+        WHERE id = $1
+      `,
+      [stagedJobId],
+    );
+    await pool.query(
+      `
+        INSERT INTO song_generation_verse_artifacts (
+          job_id,
+          verse_id,
+          run_id,
+          prompt,
+          provider,
+          model,
+          image_url,
+          image_path
+        )
+        VALUES ($1, $2, $3, 'Prompt', 'openai_images', 'image-model', $4, $5)
+      `,
+      [
+        stagedJobId,
+        verseId,
+        run.id,
+        "https://example.com/staged.webp",
+        "staged-path",
+      ],
+    );
+    return stagedJobId;
+  });
+
+  const reset = await resetSongGenerationJob(jobId);
+
+  expect(reset?.runId).toBe(run.id);
+  const state = await withTestPool(async (pool) => {
+    const verseResult = await pool.query<{
+      illustration_url: string | null;
+    }>(`SELECT illustration_url FROM song_verses WHERE id = $1`, [verseId]);
+    const runResult = await pool.query<{ status: string }>(
+      `SELECT status FROM song_generation_runs WHERE id = $1`,
+      [run.id],
+    );
+    const artifactResult = await pool.query<{ count: string }>(
+      `
+        SELECT COUNT(*)::text AS count
+        FROM song_generation_verse_artifacts
+        WHERE job_id = $1
+      `,
+      [jobId],
+    );
+    return {
+      illustrationUrl: verseResult.rows[0]?.illustration_url ?? null,
+      runStatus: runResult.rows[0]?.status ?? null,
+      artifactCount: artifactResult.rows[0]?.count ?? "0",
+    };
+  });
+
+  expect(state.illustrationUrl).toBe("https://example.com/active.webp");
+  expect(state.runStatus).toBe("pending");
+  expect(state.artifactCount).toBe("0");
 });
 
 test("resetSongGenerationJob updates additional prompt direction when provided", async () => {

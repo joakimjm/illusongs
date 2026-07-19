@@ -2,44 +2,52 @@
 
 ## Overview
 
-This document describes how Illusongs ingests song drafts, generates verse-level illustrations, and surfaces operational controls for editors. The pipeline is intentionally sequential per verse to preserve the prompt conversation and visual consistency.
+This document describes how Illusongs ingests song drafts, generates versioned verse-level illustration sets, and surfaces operational controls for editors. Runs are intentionally sequential per song so later verses can use the established visual state.
 
 ## Draft Intake
 
 1. **Admin UI** (`/admin/songs`)
    - Editors paste a title and multi-verse text in the “Create song draft” panel.
+   - Editors choose `legacy` (the default) or `story_anchored` and may give the latter a short story seed.
    - The server splits verses on blank lines, normalizes tags, and stores an unpublished song (`createSongDraft`).
 2. **Job Enqueue**
-   - Each verse produces one pending row in `song_generation_jobs` ordered by `sequence_number`.
-   - A `song_generation_conversations` record is created lazily during the first generation per song.
+   - A new `song_generation_runs` row owns the method, status, optional seed, plan, anchor, and style version.
+   - Each verse produces one run-scoped pending row in `song_generation_jobs`.
 
-## Dispatcher & Conversation Handling
+## Dispatcher & Generation Methods
 
 1. **Claiming Jobs**
    - `/api/song-generation/dispatch` calls `processNextSongGenerationJob`, which:
      - Grabs the oldest `pending` verse job ordered by `created_at`, `sequence_number` (ties broken by the sequence).
      - Loads song + verse data for prompts.
-2. **Conversation Context**
-   - `song_generation_conversations` tracks `provider`, `model`, and `conversation_id` per song.
-   - If absent (first verse) a UUID conversation id is generated and stored.
-   - Subsequent verses reuse the same id, keeping prompts in one conversation.
-3. **Prompt & OpenRouter Call**
-   - Verse 1 uses `createInitialSongIllustrationPrompt`; others use `createNextVerseIllustrationPrompt`.
-   - Previous verse artifacts are replayed as assistant turns (summary text + thumbnail image) so the model keeps palette and characters consistent.
-   - Images are generated via OpenRouter (using the official OpenAI SDK with `X-Conversation-ID`).
+2. **Legacy method**
+   - Preserves the existing direct OpenAI Images verse-by-verse prompt behavior.
+   - When run-scoped, its output is staged like every other new run.
+3. **Story-anchored method**
+   - `planSong` expands the optional editor seed and full lyrics into a strict structured plan: continuity mode, premise, emotional arc, recurring characters, world rules, and one beat per verse.
+   - The first job generates one canonical anchor image for the cast, palette, setting, and visual language.
+   - Each verse is generated with the anchor as image reference. From verse two onward, the immediately previous image is also supplied to preserve story state.
+   - The shared style explicitly asks for warm, symbolic, child-safe treatment and rejects gruesome, morbid, body-horror, and graphic imagery.
 4. **Supabase Storage & Records**
-   - `saveVerseIllustration` transcodes the full image, generates a low-res thumbnail, uploads both to `SUPABASE_VERSE_ILLUSTRATIONS_BUCKET`, and updates `song_verses.illustration_url`.
+   - Generated images and thumbnails are stored below a run-specific path so a redo cannot overwrite the active set.
    - `recordSongGenerationVerseArtifact` stores prompt, provider, model, main image path, thumbnail path, and the model’s textual summary for audit and future prompts.
 5. **Job Completion**
-   - On success: job → `completed`. The dispatcher returns `204` when no work remains.
-   - On failure: job → `failed` with `last_error`; editors can requeue.
+   - On success: job → `completed`; once every artifact exists, run → `ready`.
+   - On failure: job and run record `last_error`; editors can requeue without clearing the active verse image.
+6. **Activation**
+   - A ready run can be previewed in the protected admin UI.
+   - Explicit activation atomically copies the complete run’s URLs to `song_verses.illustration_url` and records it as the song’s active generation run.
+   - The public song UX continues to read the same active verse URLs and is unchanged.
 
 ## Admin Controls
 
 ### Songs Page (`/admin/songs`)
 - Shows drafts + published songs with verse counts and queued jobs.
+- Shows the active generation method and the latest staged redo status.
+- Supports staged redo for one song (with an optional story seed) or selected songs in bulk.
+- Ready runs can be previewed and activated without disturbing the published set during generation.
 - “Publish/Unpublish” toggles call `updateSongPublishStatus`.
-- “Create song draft” form enqueues new jobs immediately.
+- “Create song draft” creates a run and enqueues its jobs immediately.
 
 ### Jobs Page (`/admin/jobs`)
 - Renders the verse-level queue ordered by status and verse sequence.
@@ -50,18 +58,21 @@ This document describes how Illusongs ingests song drafts, generates verse-level
 
 ```text
 song_generation_jobs
-  id, song_id, verse_id, status, attempts, started_at, completed_at, last_error
+  id, song_id, verse_id, run_id, status, attempts, started_at, completed_at, last_error
 
-song_generation_conversations
-  song_id (PK), provider, model, conversation_id, timestamps
+song_generation_runs
+  id, song_id, method, status, story_seed, plan, style_version,
+  anchor image metadata, activation/error/timestamps
 
 song_generation_verse_artifacts
-  job_id, verse_id, prompt, provider, model, image_url, image_path, thumbnail_path, image_summary, timestamps
+  job_id, verse_id, run_id, prompt, provider, model, image_url, image_path,
+  thumbnail_path, image_summary, timestamps
 ```
 
 ## Configuration
 
-- `OPENROUTER_API_KEY` (required) and optional overrides: `OPENROUTER_MODEL`, `OPENROUTER_BASE_URL`, `OPENROUTER_HTTP_REFERER`, `OPENROUTER_APP_TITLE`.
+- `OPENAI_API_KEY` is required.
+- Optional overrides: `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_SIZE`, `OPENAI_IMAGE_QUALITY`, and `OPENAI_STORY_PLANNING_MODEL`.
 - Supabase storage bucket name via `SUPABASE_VERSE_ILLUSTRATIONS_BUCKET`.
 
 ## Cron / Automation
@@ -71,4 +82,4 @@ song_generation_verse_artifacts
 
 ---
 
-Future ideas: expose batch processing, conversation resets, or richer job telemetry if generation retrains require manual oversight.
+Phase 3 and 4 ideas remain deferred: automated visual-consistency evaluation, richer editor comparison tools, and more advanced retry/repair policies.
