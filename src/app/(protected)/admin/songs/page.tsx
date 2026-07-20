@@ -8,10 +8,7 @@ import { requireAdminUser } from "@/features/auth/require-admin-user";
 import { createSongDraft } from "@/features/songs/song-admin-commands";
 import { fetchAdminSongSummaries } from "@/features/songs/song-admin-queries";
 import { updateSongPublishStatus } from "@/features/songs/song-commands";
-import {
-  activateSongGenerationRun,
-  createSongGenerationRun,
-} from "@/features/songs/song-generation-runs";
+import { createSongGenerationRun } from "@/features/songs/song-generation-runs";
 import SongDraftForm, { type SongDraftFormState } from "./song-draft-form";
 import { SongsTable } from "./songs-table";
 
@@ -145,29 +142,6 @@ const startGenerationRunAction = async (formData: FormData): Promise<void> => {
   revalidatePath(SONGS_PATH);
 };
 
-const activateGenerationRunAction = async (
-  formData: FormData,
-): Promise<void> => {
-  "use server";
-
-  await requireAdminUser();
-
-  const runId = formData.get("runId");
-  const slug = formData.get("slug");
-  if (typeof runId !== "string") {
-    return;
-  }
-
-  const run = await activateSongGenerationRun(runId);
-  revalidatePath(SONGS_PATH);
-  revalidatePath(`/admin/songs/${run.songId}/preview`);
-  revalidatePath(`/admin/songs/${run.songId}/runs/${run.id}/preview`);
-  if (typeof slug === "string") {
-    revalidatePath(`${PUBLIC_SONGS_PATH}/${slug}`);
-  }
-  revalidatePath(HOME_PATH);
-};
-
 const SongsAdminPage = async () => {
   const songs = await fetchAdminSongSummaries();
 
@@ -221,7 +195,6 @@ const SongsAdminPage = async () => {
             songs={songs}
             onTogglePublish={publishToggleAction}
             onStartGenerationRun={startGenerationRunAction}
-            onActivateGenerationRun={activateGenerationRunAction}
           />
         </div>
       </Panel>

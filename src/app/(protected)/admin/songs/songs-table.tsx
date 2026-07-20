@@ -24,6 +24,42 @@ type SongSort =
   | "queued_desc"
   | "queued_asc";
 
+type SongWorkflowFilter =
+  | "workflow"
+  | "generating"
+  | "ready"
+  | "unpublished"
+  | "all";
+
+type SongMethodFilter =
+  | "all"
+  | "legacy"
+  | "story_anchored"
+  | "manual"
+  | "mixed";
+
+const SONG_WORKFLOW_FILTER_LABELS: Record<SongWorkflowFilter, string> = {
+  workflow: "Needs attention",
+  generating: "Generating",
+  ready: "Ready to review",
+  unpublished: "Unpublished",
+  all: "All songs",
+};
+
+const SONG_METHOD_FILTER_LABELS: Record<SongMethodFilter, string> = {
+  all: "All methods",
+  legacy: "Legacy",
+  story_anchored: "Story anchored",
+  manual: "Manual/untracked",
+  mixed: "Mixed",
+};
+
+const isSongWorkflowFilter = (value: string): value is SongWorkflowFilter =>
+  Object.hasOwn(SONG_WORKFLOW_FILTER_LABELS, value);
+
+const isSongMethodFilter = (value: string): value is SongMethodFilter =>
+  Object.hasOwn(SONG_METHOD_FILTER_LABELS, value);
+
 const SONG_SORT_LABELS: Record<SongSort, string> = {
   title_asc: "Title (A-Z)",
   title_desc: "Title (Z-A)",
@@ -89,27 +125,29 @@ type SongsTableProps = {
   readonly songs: readonly AdminSongSummary[];
   readonly onTogglePublish: (formData: FormData) => Promise<void>;
   readonly onStartGenerationRun: SongGenerationAction;
-  readonly onActivateGenerationRun: SongGenerationAction;
 };
 
 const DEFAULT_SORT: SongSort = "title_asc";
-const DEFAULT_HIDE_PUBLISHED = true;
+const DEFAULT_WORKFLOW_FILTER: SongWorkflowFilter = "workflow";
+const DEFAULT_METHOD_FILTER: SongMethodFilter = "all";
 
 export const SongsTable = ({
   songs,
   onTogglePublish,
   onStartGenerationRun,
-  onActivateGenerationRun,
 }: SongsTableProps): JSX.Element => {
   const [draftSearchText, setDraftSearchText] = useState("");
-  const [draftHidePublished, setDraftHidePublished] = useState(
-    DEFAULT_HIDE_PUBLISHED,
+  const [draftWorkflowFilter, setDraftWorkflowFilter] =
+    useState<SongWorkflowFilter>(DEFAULT_WORKFLOW_FILTER);
+  const [draftMethodFilter, setDraftMethodFilter] = useState<SongMethodFilter>(
+    DEFAULT_METHOD_FILTER,
   );
   const [draftSortBy, setDraftSortBy] = useState<SongSort>(DEFAULT_SORT);
   const [appliedSearchText, setAppliedSearchText] = useState("");
-  const [appliedHidePublished, setAppliedHidePublished] = useState(
-    DEFAULT_HIDE_PUBLISHED,
-  );
+  const [appliedWorkflowFilter, setAppliedWorkflowFilter] =
+    useState<SongWorkflowFilter>(DEFAULT_WORKFLOW_FILTER);
+  const [appliedMethodFilter, setAppliedMethodFilter] =
+    useState<SongMethodFilter>(DEFAULT_METHOD_FILTER);
   const [appliedSortBy, setAppliedSortBy] = useState<SongSort>(DEFAULT_SORT);
   const [selectedSongIds, setSelectedSongIds] = useState<readonly string[]>([]);
   const [redoSongId, setRedoSongId] = useState<string | null>(null);
@@ -119,7 +157,35 @@ export const SongsTable = ({
     const normalizedSearch = appliedSearchText.trim().toLowerCase();
 
     return songs.filter((song) => {
-      if (appliedHidePublished && song.isPublished) {
+      const stagedRun = song.latestStagedRun;
+      const matchesWorkflow = (() => {
+        switch (appliedWorkflowFilter) {
+          case "workflow":
+            return !song.isPublished || stagedRun !== null;
+          case "generating":
+            return (
+              stagedRun?.status === "pending" ||
+              stagedRun?.status === "in_progress"
+            );
+          case "ready":
+            return stagedRun?.status === "ready";
+          case "unpublished":
+            return !song.isPublished;
+          case "all":
+            return true;
+          default:
+            return false;
+        }
+      })();
+
+      if (!matchesWorkflow) {
+        return false;
+      }
+
+      if (
+        appliedMethodFilter !== "all" &&
+        song.activeGenerationMethod !== appliedMethodFilter
+      ) {
         return false;
       }
 
@@ -132,7 +198,7 @@ export const SongsTable = ({
 
       return titleMatches || slugMatches;
     });
-  }, [songs, appliedSearchText, appliedHidePublished]);
+  }, [songs, appliedSearchText, appliedWorkflowFilter, appliedMethodFilter]);
 
   const sortedSongs = useMemo(
     () => sortSongs(filteredSongs, appliedSortBy),
@@ -141,16 +207,19 @@ export const SongsTable = ({
 
   const applyFilters = () => {
     setAppliedSearchText(draftSearchText);
-    setAppliedHidePublished(draftHidePublished);
+    setAppliedWorkflowFilter(draftWorkflowFilter);
+    setAppliedMethodFilter(draftMethodFilter);
     setAppliedSortBy(draftSortBy);
   };
 
   const resetFilters = () => {
     setDraftSearchText("");
-    setDraftHidePublished(DEFAULT_HIDE_PUBLISHED);
+    setDraftWorkflowFilter(DEFAULT_WORKFLOW_FILTER);
+    setDraftMethodFilter(DEFAULT_METHOD_FILTER);
     setDraftSortBy(DEFAULT_SORT);
     setAppliedSearchText("");
-    setAppliedHidePublished(DEFAULT_HIDE_PUBLISHED);
+    setAppliedWorkflowFilter(DEFAULT_WORKFLOW_FILTER);
+    setAppliedMethodFilter(DEFAULT_METHOD_FILTER);
     setAppliedSortBy(DEFAULT_SORT);
   };
 
@@ -208,17 +277,44 @@ export const SongsTable = ({
           />
         </FormField>
 
-        <FormField label="Visibility" htmlFor="song-hide-published">
-          <label className="flex h-10 items-center gap-2 text-sm font-medium text-stone-700 dark:text-stone-200">
-            <input
-              id="song-hide-published"
-              type="checkbox"
-              checked={draftHidePublished}
-              onChange={(event) => setDraftHidePublished(event.target.checked)}
-              className="h-4 w-4 rounded border-stone-300 text-stone-700 focus:ring-stone-500 dark:border-stone-600 dark:bg-stone-900 dark:text-stone-100"
-            />
-            Hide published songs
-          </label>
+        <FormField label="Workflow" htmlFor="song-workflow-filter">
+          <select
+            id="song-workflow-filter"
+            value={draftWorkflowFilter}
+            onChange={(event) => {
+              if (isSongWorkflowFilter(event.target.value)) {
+                setDraftWorkflowFilter(event.target.value);
+              }
+            }}
+            className="rounded-lg border border-stone-200 px-3 py-2 text-sm shadow-sm transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200 dark:border-stone-700 dark:bg-stone-900/40 dark:text-stone-100"
+          >
+            {Object.entries(SONG_WORKFLOW_FILTER_LABELS).map(
+              ([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ),
+            )}
+          </select>
+        </FormField>
+
+        <FormField label="Active method" htmlFor="song-method-filter">
+          <select
+            id="song-method-filter"
+            value={draftMethodFilter}
+            onChange={(event) => {
+              if (isSongMethodFilter(event.target.value)) {
+                setDraftMethodFilter(event.target.value);
+              }
+            }}
+            className="rounded-lg border border-stone-200 px-3 py-2 text-sm shadow-sm transition focus:border-amber-500 focus:outline-none focus:ring-2 focus:ring-amber-200 dark:border-stone-700 dark:bg-stone-900/40 dark:text-stone-100"
+          >
+            {Object.entries(SONG_METHOD_FILTER_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
         </FormField>
 
         <FormField label="Sort by" htmlFor="song-sort" className="min-w-56">
@@ -265,7 +361,7 @@ export const SongsTable = ({
       <div className="mb-4 flex flex-col gap-2 rounded-xl border border-stone-200 bg-stone-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-stone-700 dark:bg-stone-900/40">
         <Body size="sm" className="text-stone-600 dark:text-stone-300">
           {selectedSongIds.length === 0
-            ? "Select songs to start a staged redo in bulk."
+            ? "Select songs to re-illustrate them in bulk."
             : `${selectedSongIds.length} ${selectedSongIds.length === 1 ? "song" : "songs"} selected.`}
         </Body>
         <Button
@@ -275,7 +371,7 @@ export const SongsTable = ({
           disabled={selectedSongIds.length === 0}
           onClick={() => setIsBulkRedoOpen(true)}
         >
-          Redo selected
+          Re-illustrate selected
         </Button>
       </div>
 
@@ -297,7 +393,7 @@ export const SongsTable = ({
                   <th className="px-4 py-3">Title</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Active method</th>
-                  <th className="px-4 py-3">Staged redo</th>
+                  <th className="px-4 py-3">Candidate set</th>
                   <th className="px-4 py-3">Verses</th>
                   <th className="px-4 py-3">Queued</th>
                   <th className="px-4 py-3">Manage</th>
@@ -306,6 +402,22 @@ export const SongsTable = ({
               <tbody className="divide-y divide-stone-200/70 dark:divide-stone-800/60">
                 {sortedSongs.map((song) => {
                   const badgeVariant = song.isPublished ? "success" : "warning";
+                  const stagedRunHref = song.latestStagedRun
+                    ? `/admin/songs/${song.id}/runs/${song.latestStagedRun.id}/preview`
+                    : null;
+                  const stagedRunActionLabel = (() => {
+                    switch (song.latestStagedRun?.status) {
+                      case "ready":
+                        return "Review candidate";
+                      case "failed":
+                        return "Review failure";
+                      case "pending":
+                      case "in_progress":
+                        return "View progress";
+                      default:
+                        return null;
+                    }
+                  })();
 
                   return (
                     <tr
@@ -407,41 +519,17 @@ export const SongsTable = ({
                             size="sm"
                             onClick={() => setRedoSongId(song.id)}
                           >
-                            Redo
+                            Re-illustrate
                           </Button>
-                          {song.latestStagedRun?.status === "ready" ? (
-                            <>
-                              <Button
-                                as={Link}
-                                href={{
-                                  pathname: `/admin/songs/${song.id}/runs/${song.latestStagedRun.id}/preview`,
-                                }}
-                                variant="secondary"
-                                size="sm"
-                              >
-                                Preview redo
-                              </Button>
-                              <form action={onActivateGenerationRun}>
-                                <input
-                                  type="hidden"
-                                  name="runId"
-                                  value={song.latestStagedRun.id}
-                                />
-                                <input
-                                  type="hidden"
-                                  name="songId"
-                                  value={song.id}
-                                />
-                                <input
-                                  type="hidden"
-                                  name="slug"
-                                  value={song.slug}
-                                />
-                                <Button type="submit" size="sm">
-                                  Activate
-                                </Button>
-                              </form>
-                            </>
+                          {stagedRunHref && stagedRunActionLabel ? (
+                            <Button
+                              as={Link}
+                              href={{ pathname: stagedRunHref }}
+                              variant="secondary"
+                              size="sm"
+                            >
+                              {stagedRunActionLabel}
+                            </Button>
                           ) : null}
                           <form
                             action={onTogglePublish}

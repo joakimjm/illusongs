@@ -72,8 +72,8 @@ export const RedoSongModal = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Redo ${song.title}`}
-      description="This creates a separate staged image set. The currently active and published images stay unchanged until you explicitly activate the redo."
+      title={`Re-illustrate ${song.title}`}
+      description="This creates a separate candidate illustration set. The currently active and published images stay unchanged until you explicitly activate the candidate set."
     >
       <form action={action} className="flex flex-col gap-4">
         <input type="hidden" name="songId" value={song.id} />
@@ -109,7 +109,7 @@ export const RedoSongModal = ({
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <GenerationSubmitButton label="Start staged redo" />
+          <GenerationSubmitButton label="Create candidate set" />
         </div>
       </form>
     </Modal>
@@ -133,8 +133,8 @@ export const BulkRedoModal = ({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`Redo ${songIds.length} selected ${songIds.length === 1 ? "song" : "songs"}`}
-      description="Each song gets a separate staged image set. Bulk redos use the song lyrics without an additional story seed."
+      title={`Re-illustrate ${songIds.length} selected ${songIds.length === 1 ? "song" : "songs"}`}
+      description="Each song gets a separate candidate illustration set. Bulk generation uses the song lyrics without an additional story seed."
     >
       <form action={action} className="flex flex-col gap-4">
         {songIds.map((songId) => (
@@ -154,14 +154,15 @@ export const BulkRedoModal = ({
         </FormField>
 
         <Body size="sm" className="text-stone-600 dark:text-stone-300">
-          Existing published images remain live while these redos run.
+          Existing published images remain live while the candidate sets are
+          generated.
         </Body>
 
         <div className="flex flex-col-reverse gap-2 border-t border-stone-200 pt-4 sm:flex-row sm:justify-end dark:border-stone-700">
           <Button type="button" variant="secondary" onClick={onClose}>
             Cancel
           </Button>
-          <GenerationSubmitButton label="Start selected redos" />
+          <GenerationSubmitButton label="Create candidate sets" />
         </div>
       </form>
     </Modal>
@@ -179,7 +180,7 @@ export const getGenerationMethodLabel = (
     case "mixed":
       return "Mixed";
     case "manual":
-      return "Manual / untracked";
+      return "Manual/untracked";
   }
 };
 

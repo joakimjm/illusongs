@@ -45,7 +45,8 @@ type SongGenerationJobListItem = SongGenerationJobDto & {
   songTitle: string;
   songSlug: string;
   isPublished: boolean;
-  verseIllustrationUrl: string | null;
+  artifactImageUrl: string | null;
+  activeIllustrationUrl: string | null;
 };
 
 export type ResetSongGenerationJobResult = {
@@ -327,7 +328,8 @@ type SongGenerationJobListRow = {
   is_published: boolean;
   verse_sequence_number: number;
   verse_lyric_text: string;
-  verse_illustration_url: string | null;
+  artifact_image_url: string | null;
+  active_illustration_url: string | null;
 };
 
 const mapJobListRow = (
@@ -352,7 +354,8 @@ const mapJobListRow = (
   isPublished: row.is_published,
   verseSequence: row.verse_sequence_number,
   verseLyric: row.verse_lyric_text,
-  verseIllustrationUrl: row.verse_illustration_url,
+  artifactImageUrl: row.artifact_image_url,
+  activeIllustrationUrl: row.active_illustration_url,
 });
 
 type JobListFilters = {
@@ -417,10 +420,13 @@ export const fetchSongGenerationJobList = async (
           s.is_published AS is_published,
           v.sequence_number AS verse_sequence_number,
           v.lyric_text AS verse_lyric_text,
-          v.illustration_url AS verse_illustration_url
+          artifact.image_url AS artifact_image_url,
+          v.illustration_url AS active_illustration_url
         FROM song_generation_jobs j
         JOIN songs s ON s.id = j.song_id
         JOIN song_verses v ON v.id = j.verse_id
+        LEFT JOIN song_generation_verse_artifacts artifact
+          ON artifact.job_id = j.id
         ${whereClause}
         ORDER BY
           j.created_at DESC,

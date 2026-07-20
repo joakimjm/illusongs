@@ -22,7 +22,7 @@ const TEST_SONG: AdminSongSummary = {
 };
 
 describe("song generation controls", () => {
-  it("offers a story seed for a story-anchored redo", () => {
+  it("offers a story seed for story-anchored re-illustration", () => {
     render(
       <RedoSongModal
         song={TEST_SONG}
@@ -44,7 +44,7 @@ describe("song generation controls", () => {
     expect(screen.queryByLabelText("Story seed (optional)")).toBeNull();
   });
 
-  it("keeps story seeds out of the bulk redo workflow", () => {
+  it("keeps story seeds out of bulk re-illustration", () => {
     render(
       <BulkRedoModal
         songIds={["song-1", "song-2"]}
@@ -54,7 +54,7 @@ describe("song generation controls", () => {
       />,
     );
 
-    expect(screen.getByText("Redo 2 selected songs")).toBeTruthy();
+    expect(screen.getByText("Re-illustrate 2 selected songs")).toBeTruthy();
     expect(screen.queryByLabelText("Story seed (optional)")).toBeNull();
   });
 });

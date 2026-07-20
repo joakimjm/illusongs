@@ -303,6 +303,10 @@ const AdminJobsPage = async ({ searchParams }: AdminJobsPageProps) => {
                     const badgeVariant =
                       STATUS_BADGE_VARIANTS[job.status] ?? "neutral";
                     const canReset = job.status !== "pending";
+                    const hasLegacyActiveIllustration =
+                      !job.runId &&
+                      job.activeIllustrationUrl &&
+                      job.activeIllustrationUrl !== job.artifactImageUrl;
 
                     return (
                       <tr
@@ -319,6 +323,18 @@ const AdminJobsPage = async ({ searchParams }: AdminJobsPageProps) => {
                           <div className="mt-1 text-[11px] uppercase tracking-wide text-stone-500 dark:text-stone-400">
                             {job.isPublished ? "Published" : "Draft"}
                           </div>
+                          {job.runId ? (
+                            <a
+                              href={`/admin/songs/${job.songId}/runs/${job.runId}/preview`}
+                              className="mt-1 inline-flex text-xs font-medium text-amber-700 underline decoration-amber-300 underline-offset-2 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
+                            >
+                              Open candidate set
+                            </a>
+                          ) : (
+                            <div className="mt-1 text-xs text-stone-500 dark:text-stone-400">
+                              Legacy generation
+                            </div>
+                          )}
                         </td>
                         <td className="px-4 py-4 text-stone-700 dark:text-stone-300">
                           <div className="font-medium">
@@ -327,16 +343,25 @@ const AdminJobsPage = async ({ searchParams }: AdminJobsPageProps) => {
                           <div className="max-w-48 whitespace-pre overflow-hidden text-ellipsis text-xs text-stone-500 dark:text-stone-400">
                             {truncate(job.verseLyric, 120)}
                           </div>
-                          {job.status === "completed" &&
-                          job.verseIllustrationUrl ? (
+                          {job.artifactImageUrl ? (
                             <a
-                              href={job.verseIllustrationUrl}
+                              href={job.artifactImageUrl}
                               target="_blank"
                               rel="noreferrer"
                               className="mt-1 inline-flex text-xs font-medium text-amber-700 underline decoration-amber-300 underline-offset-2 hover:text-amber-800 dark:text-amber-300 dark:hover:text-amber-200"
                             >
-                              View illustration
+                              View generated artifact
                               <HiArrowTopRightOnSquare className="ml-1 mt-0.5" />
+                            </a>
+                          ) : null}
+                          {hasLegacyActiveIllustration ? (
+                            <a
+                              href={job.activeIllustrationUrl ?? undefined}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="mt-1 block text-xs text-stone-500 underline decoration-stone-300 underline-offset-2 hover:text-stone-700 dark:text-stone-400 dark:hover:text-stone-200"
+                            >
+                              View active illustration
                             </a>
                           ) : null}
                         </td>

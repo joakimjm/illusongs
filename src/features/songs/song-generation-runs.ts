@@ -58,6 +58,7 @@ type SongGenerationRunPreviewVerse = {
   currentIllustrationUrl: string | null;
   jobId: string | null;
   jobStatus: SongGenerationJobStatus | null;
+  jobLastError: string | null;
   artifact: SongGenerationRunArtifactDto | null;
 };
 
@@ -427,6 +428,7 @@ type PreviewVerseRow = {
   illustration_url: string | null;
   job_id: string | null;
   job_status: SongGenerationJobStatus | null;
+  job_last_error: string | null;
   artifact_id: string | null;
   artifact_run_id: string | null;
   prompt: string | null;
@@ -508,6 +510,7 @@ export const findSongGenerationRunPreview = async (
           verse.illustration_url,
           job.id AS job_id,
           job.status AS job_status,
+          job.last_error AS job_last_error,
           artifact.id AS artifact_id,
           artifact.run_id AS artifact_run_id,
           artifact.prompt,
@@ -546,6 +549,7 @@ export const findSongGenerationRunPreview = async (
         currentIllustrationUrl: row.illustration_url,
         jobId: row.job_id,
         jobStatus: row.job_status,
+        jobLastError: row.job_last_error,
         artifact: mapPreviewArtifact(row, run.id),
       })),
     };

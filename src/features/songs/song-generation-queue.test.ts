@@ -224,14 +224,38 @@ test("enqueueSongGenerationJobs creates one job per verse", async () => {
 
 test("fetchSongGenerationJobList returns enriched entries", async () => {
   const song = await seedSongWithJobs(2);
+  const seededJobs = await fetchSongGenerationJobList(5);
+  const seededJob = seededJobs.find((entry) => entry.songId === song.id);
+  expect(seededJob).toBeDefined();
+
+  await recordSongGenerationVerseArtifact({
+    jobId: seededJob?.id ?? "",
+    verseId: seededJob?.verseId ?? "",
+    prompt: "A generated artifact",
+    provider: "test",
+    model: "test-image",
+    imageUrl: "https://example.com/artifact.webp",
+    imagePath: null,
+    thumbnailPath: null,
+    imageSummary: null,
+  });
+  await withTestPool(async (pool) => {
+    await pool.query(
+      `UPDATE song_verses SET illustration_url = $1 WHERE id = $2`,
+      ["https://example.com/active.webp", seededJob?.verseId ?? ""],
+    );
+  });
+
   const jobs = await fetchSongGenerationJobList(5);
 
   expect(jobs.length).toBeGreaterThanOrEqual(2);
-  const first = jobs.find((entry) => entry.songId === song.id);
+  const first = jobs.find((entry) => entry.id === seededJob?.id);
   expect(first).toBeDefined();
   expect(first?.songTitle).toBe("Test Song");
   expect(first?.verseSequence).toBeGreaterThanOrEqual(1);
   expect(first?.isPublished).toBe(false);
+  expect(first?.artifactImageUrl).toBe("https://example.com/artifact.webp");
+  expect(first?.activeIllustrationUrl).toBe("https://example.com/active.webp");
 });
 
 test("fetchSongGenerationJobList supports filtering published and search text", async () => {
@@ -272,6 +296,29 @@ test("fetchSongGenerationJobList supports filtering published and search text", 
   });
   expect(searchPublished.some((job) => job.songId === published.id)).toBe(
     false,
+  );
+});
+
+test("fetchSongGenerationJobList does not treat an active image as a staged artifact", async () => {
+  const song = await seedSongWithJobs(1);
+  const run = await createSongGenerationRun({
+    songId: song.id,
+    method: "story_anchored",
+  });
+  await withTestPool(async (pool) => {
+    await pool.query(
+      `UPDATE song_verses SET illustration_url = $1 WHERE song_id = $2`,
+      ["https://example.com/active-only.webp", song.id],
+    );
+  });
+
+  const jobs = await fetchSongGenerationJobList(10);
+  const stagedJob = jobs.find((job) => job.runId === run.id);
+
+  expect(stagedJob).toBeDefined();
+  expect(stagedJob?.artifactImageUrl).toBeNull();
+  expect(stagedJob?.activeIllustrationUrl).toBe(
+    "https://example.com/active-only.webp",
   );
 });
 
