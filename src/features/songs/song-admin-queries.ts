@@ -4,12 +4,9 @@ import type {
   SongGenerationRunStatus,
 } from "@/features/songs/song-generation-runs";
 
-export type AdminActiveGenerationMethod =
-  | SongGenerationMethod
-  | "mixed"
-  | "manual";
+type AdminActiveGenerationMethod = SongGenerationMethod | "mixed" | "manual";
 
-export type AdminSongGenerationRunSummary = {
+type AdminSongGenerationRunSummary = {
   id: string;
   method: SongGenerationMethod;
   status: SongGenerationRunStatus;

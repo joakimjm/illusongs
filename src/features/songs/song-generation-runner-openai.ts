@@ -61,16 +61,6 @@ const requireGeneratedImage = (imageData: string | undefined): Buffer => {
   return decodeBase64Image(imageData);
 };
 
-const getOpenAiImageEditSize = () => {
-  const size = getOpenAiImageSize();
-  return size === "1792x1024" || size === "1024x1792" ? "1024x1536" : size;
-};
-
-const getOpenAiImageEditQuality = () => {
-  const quality = getOpenAiImageQuality();
-  return quality === "hd" ? "high" : quality;
-};
-
 const buildLegacyImagePrompt = (
   context: SongGenerationStrategyContext,
 ): string => {
@@ -260,10 +250,9 @@ const generateStoryAnchoredVerse = async (
     image: references,
     prompt,
     n: 1,
-    size: getOpenAiImageEditSize(),
-    quality: getOpenAiImageEditQuality(),
+    size: getOpenAiImageSize(),
+    quality: getOpenAiImageQuality(),
     output_format: "png",
-    input_fidelity: "high",
   });
   return {
     buffer: requireGeneratedImage(response.data?.[0]?.b64_json),

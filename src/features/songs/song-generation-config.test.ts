@@ -63,6 +63,12 @@ test("getOpenAiImageSize enforces allowed values", () => {
   setEnv("OPENAI_IMAGE_SIZE", "1792x1024");
   expect(getOpenAiImageSize()).toBe("1792x1024");
 
+  setEnv("OPENAI_IMAGE_SIZE", "256x256");
+  expect(getOpenAiImageSize()).toBe("1024x1024");
+
+  setEnv("OPENAI_IMAGE_SIZE", "512x512");
+  expect(getOpenAiImageSize()).toBe("1024x1024");
+
   setEnv("OPENAI_IMAGE_SIZE", "invalid");
   expect(getOpenAiImageSize()).toBe("1024x1536");
 });
@@ -74,24 +80,27 @@ test("getOpenAiImageQuality returns supported quality options", () => {
   expect(getOpenAiImageQuality()).toBe("medium");
 
   setEnv("OPENAI_IMAGE_QUALITY", "hd");
-  expect(getOpenAiImageQuality()).toBe("hd");
+  expect(getOpenAiImageQuality()).toBe("high");
+
+  setEnv("OPENAI_IMAGE_QUALITY", "standard");
+  expect(getOpenAiImageQuality()).toBe("medium");
 
   setEnv("OPENAI_IMAGE_QUALITY", "ultra");
   expect(getOpenAiImageQuality()).toBe("high");
 });
 
 test("getOpenAiImageModel returns configured model or default", () => {
-  expect(getOpenAiImageModel()).toBe("gpt-image-1");
+  expect(getOpenAiImageModel()).toBe("gpt-image-2.6-sunburst");
 
-  setEnv("OPENAI_IMAGE_MODEL", "dall-e-3");
-  expect(getOpenAiImageModel()).toBe("dall-e-3");
+  setEnv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-flare");
+  expect(getOpenAiImageModel()).toBe("gpt-image-2.6-flare");
 });
 
 test("getOpenAiStoryPlanningModel returns configured model or default", () => {
-  expect(getOpenAiStoryPlanningModel()).toBe("gpt-5-mini");
+  expect(getOpenAiStoryPlanningModel()).toBe("gpt-6.1-terra");
 
-  setEnv("OPENAI_STORY_PLANNING_MODEL", "gpt-5.1-mini");
-  expect(getOpenAiStoryPlanningModel()).toBe("gpt-5.1-mini");
+  setEnv("OPENAI_STORY_PLANNING_MODEL", "gpt-6-luna");
+  expect(getOpenAiStoryPlanningModel()).toBe("gpt-6-luna");
 });
 
 test("getOpenAiImageApiKey reads required secret", () => {

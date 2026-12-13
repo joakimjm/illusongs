@@ -1,8 +1,5 @@
 export type SongGenerationJobStatus =
-  | "pending"
-  | "in_progress"
-  | "failed"
-  | "completed";
+  "pending" | "in_progress" | "failed" | "completed";
 
 export type SongGenerationJobSto = {
   id: string;
@@ -38,10 +35,7 @@ export type SongGenerationVerseArtifactSto = {
 export type SongGenerationMethod = "legacy" | "story_anchored";
 
 export type SongGenerationRunStatus =
-  | "pending"
-  | "in_progress"
-  | "failed"
-  | "ready";
+  "pending" | "in_progress" | "failed" | "ready";
 
 export type SongGenerationRunSto = {
   id: string;
