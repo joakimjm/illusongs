@@ -1,6 +1,5 @@
 import react from "@vitejs/plugin-react";
 import { loadEnv } from "vite";
-import tsconfigPaths from "vite-tsconfig-paths";
 import { defineConfig } from "vitest/config";
 
 const setupEnv = (mode: string) => {
@@ -18,7 +17,8 @@ export default defineConfig(({ mode }) => {
   const env = setupEnv(mode);
 
   return {
-    plugins: [tsconfigPaths(), react()],
+    plugins: [react()],
+    resolve: { tsconfigPaths: true },
     test: {
       environment: "jsdom",
       env,

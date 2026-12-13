@@ -25,18 +25,10 @@ type SongSort =
   | "queued_asc";
 
 type SongWorkflowFilter =
-  | "workflow"
-  | "generating"
-  | "ready"
-  | "unpublished"
-  | "all";
+  "workflow" | "generating" | "ready" | "unpublished" | "all";
 
 type SongMethodFilter =
-  | "all"
-  | "legacy"
-  | "story_anchored"
-  | "manual"
-  | "mixed";
+  "all" | "legacy" | "story_anchored" | "manual" | "mixed";
 
 const SONG_WORKFLOW_FILTER_LABELS: Record<SongWorkflowFilter, string> = {
   workflow: "Needs attention",

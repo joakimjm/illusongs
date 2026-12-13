@@ -10,9 +10,7 @@ import { loginWithCredentials } from "./actions";
 type SearchParamsRecord = Record<string, string | string[] | undefined>;
 
 type SearchParams =
-  | Promise<SearchParamsRecord>
-  | SearchParamsRecord
-  | undefined;
+  Promise<SearchParamsRecord> | SearchParamsRecord | undefined;
 
 const EMPTY_SEARCH_PARAMS: SearchParamsRecord = {};
 

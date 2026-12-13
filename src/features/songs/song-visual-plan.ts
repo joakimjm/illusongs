@@ -2,9 +2,9 @@ import type { SongDetailDto } from "@/features/songs/song-types";
 
 export const SONG_VISUAL_PLAN_VERSION = 1 as const;
 
-export type SongContinuityMode = "narrative" | "tableau" | "independent";
+type SongContinuityMode = "narrative" | "tableau" | "independent";
 
-export type SongVisualCharacter = {
+type SongVisualCharacter = {
   id: string;
   name: string;
   role: string;
@@ -12,7 +12,7 @@ export type SongVisualCharacter = {
   invariants: string[];
 };
 
-export type SongVisualWorld = {
+type SongVisualWorld = {
   setting: string;
   palette: string[];
   lighting: string;

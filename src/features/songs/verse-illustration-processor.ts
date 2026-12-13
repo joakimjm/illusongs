@@ -1,4 +1,4 @@
-import sharp from "sharp";
+import sharp, { type Metadata, type Sharp } from "sharp";
 
 const WEBP_QUALITY = 82;
 const WEBP_THUMBNAIL_QUALITY = 68;
@@ -16,10 +16,10 @@ type ConvertIllustrationInput = {
 };
 
 const resizeIfNecessary = (
-  instance: sharp.Sharp,
+  instance: Sharp,
   width: number | undefined,
   height: number | undefined,
-): sharp.Sharp => {
+): Sharp => {
   if (!width && !height) {
     return instance;
   }
@@ -41,14 +41,14 @@ const resizeIfNecessary = (
   });
 };
 
-const createSharpInstance = (input: ConvertIllustrationInput): sharp.Sharp => {
+const createSharpInstance = (input: ConvertIllustrationInput): Sharp => {
   const buffer = Buffer.from(input.imageData);
   return sharp(buffer, { failOn: "error" });
 };
 
 const ensureValidImage = async (
-  image: sharp.Sharp,
-): Promise<{ instance: sharp.Sharp; metadata: sharp.Metadata }> => {
+  image: Sharp,
+): Promise<{ instance: Sharp; metadata: Metadata }> => {
   const metadata = await image.metadata();
 
   if (!metadata.format || metadata.format.length === 0) {

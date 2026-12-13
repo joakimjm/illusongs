@@ -11,8 +11,6 @@ const OPENAI_IMAGE_SIZES = [
   "256x256",
 ] as const;
 
-type OpenAiImageSize = (typeof OPENAI_IMAGE_SIZES)[number];
-
 const OPENAI_IMAGE_QUALITIES = [
   "auto",
   "standard",
@@ -22,30 +20,16 @@ const OPENAI_IMAGE_QUALITIES = [
   "high",
 ] as const;
 
-type OpenAiImageQuality = (typeof OPENAI_IMAGE_QUALITIES)[number];
-
-const OPENAI_DEFAULT_IMAGE_MODEL = "gpt-image-1";
-const OPENAI_DEFAULT_STORY_PLANNING_MODEL = "gpt-5-mini";
-const OPENAI_DEFAULT_IMAGE_SIZE: OpenAiImageSize = "1024x1536";
-const OPENAI_DEFAULT_IMAGE_QUALITY: OpenAiImageQuality = "high";
+const OPENAI_DEFAULT_IMAGE_MODEL = "gpt-image-2.6-sunburst";
+const OPENAI_DEFAULT_STORY_PLANNING_MODEL = "gpt-6.1-terra";
+const OPENAI_DEFAULT_IMAGE_SIZE = "1024x1536";
+const OPENAI_DEFAULT_IMAGE_QUALITY = "high";
 
 const pickOrDefault = <TValue extends string>(
-  value: string | null,
+  value: string,
   allowed: ReadonlyArray<TValue>,
   fallback: TValue,
-): TValue => {
-  if (value === null) {
-    return fallback;
-  }
-
-  for (const candidate of allowed) {
-    if (candidate === value) {
-      return candidate;
-    }
-  }
-
-  return fallback;
-};
+): TValue => allowed.find((candidate) => candidate === value) ?? fallback;
 
 export const getOpenAiImageApiKey = (): string =>
   getRequiredConfigValue("OPENAI_API_KEY");
@@ -66,28 +50,33 @@ export const getOpenAiStoryPlanningModel = (): string => {
   return value.length > 0 ? value : OPENAI_DEFAULT_STORY_PLANNING_MODEL;
 };
 
-export const getOpenAiImageSize = (): OpenAiImageSize =>
-  pickOrDefault(
-    (() => {
-      const value = getRequiredConfigValue(
-        "OPENAI_IMAGE_SIZE",
-        OPENAI_DEFAULT_IMAGE_SIZE,
-      ).trim();
-      return value.length > 0 ? value : null;
-    })(),
+export const getOpenAiImageSize = () => {
+  const size = pickOrDefault(
+    getRequiredConfigValue(
+      "OPENAI_IMAGE_SIZE",
+      OPENAI_DEFAULT_IMAGE_SIZE,
+    ).trim(),
     OPENAI_IMAGE_SIZES,
     OPENAI_DEFAULT_IMAGE_SIZE,
   );
+  return size === "256x256" || size === "512x512" ? "1024x1024" : size;
+};
 
-export const getOpenAiImageQuality = (): OpenAiImageQuality =>
-  pickOrDefault(
-    (() => {
-      const value = getRequiredConfigValue(
-        "OPENAI_IMAGE_QUALITY",
-        OPENAI_DEFAULT_IMAGE_QUALITY,
-      ).trim();
-      return value.length > 0 ? value : null;
-    })(),
+export const getOpenAiImageQuality = () => {
+  const quality = pickOrDefault(
+    getRequiredConfigValue(
+      "OPENAI_IMAGE_QUALITY",
+      OPENAI_DEFAULT_IMAGE_QUALITY,
+    ).trim(),
     OPENAI_IMAGE_QUALITIES,
     OPENAI_DEFAULT_IMAGE_QUALITY,
   );
+  switch (quality) {
+    case "standard":
+      return "medium";
+    case "hd":
+      return "high";
+    default:
+      return quality;
+  }
+};

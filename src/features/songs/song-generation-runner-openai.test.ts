@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { getOpenAiImageModel } from "@/features/songs/song-generation-config";
 import type { SongGenerationStrategyContext } from "@/features/songs/song-generation-runner-types";
 import type { SongGenerationRunDto } from "@/features/songs/song-generation-runs";
 import type { SongDetailDto } from "@/features/songs/song-types";
@@ -63,13 +64,6 @@ vi.mock("openai", () => ({
     };
   },
   toFile: mocks.toFile,
-}));
-
-vi.mock("@/features/songs/song-generation-config", () => ({
-  getOpenAiImageApiKey: () => "test-key",
-  getOpenAiImageQuality: () => "high",
-  getOpenAiImageSize: () => "1024x1536",
-  getOpenAiStoryPlanningModel: () => "gpt-5-mini",
 }));
 
 vi.mock("@/features/songs/song-generation-queue", () => ({
@@ -212,11 +206,16 @@ const createContext = (
   referencedArtifacts: verseIndex,
   jobStartedAt: Date.now(),
   provider: "openai_images",
-  model: "gpt-image-1",
+  model: getOpenAiImageModel(),
 });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("OPENAI_API_KEY", "test-key");
+  vi.stubEnv("OPENAI_IMAGE_MODEL", undefined);
+  vi.stubEnv("OPENAI_IMAGE_SIZE", undefined);
+  vi.stubEnv("OPENAI_IMAGE_QUALITY", undefined);
+  vi.stubEnv("OPENAI_STORY_PLANNING_MODEL", undefined);
   vi.spyOn(console, "info").mockImplementation(() => undefined);
   vi.spyOn(console, "error").mockImplementation(() => undefined);
   vi.stubGlobal(
@@ -253,6 +252,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
 
@@ -280,6 +280,7 @@ describe("runSongGenerationWithOpenAiImages story-anchored generation", () => {
     expect(mocks.responsesCreate).toHaveBeenCalledOnce();
     expect(mocks.responsesCreate).toHaveBeenCalledWith(
       expect.objectContaining({
+        model: "gpt-6.1-terra",
         input: expect.stringContaining(run.storySeed ?? ""),
         text: {
           format: expect.objectContaining({
@@ -290,8 +291,27 @@ describe("runSongGenerationWithOpenAiImages story-anchored generation", () => {
     );
     expect(mocks.updateRunPlan).toHaveBeenCalledOnce();
     expect(mocks.imagesGenerate).toHaveBeenCalledOnce();
+    expect(mocks.imagesGenerate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gpt-image-2.6-sunburst",
+        size: "1024x1536",
+        quality: "high",
+        output_format: "png",
+      }),
+    );
     expect(mocks.updateRunAnchor).toHaveBeenCalledOnce();
     expect(mocks.imagesEdit).toHaveBeenCalledOnce();
+    expect(mocks.imagesEdit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        model: "gpt-image-2.6-sunburst",
+        size: "1024x1536",
+        quality: "high",
+        output_format: "png",
+      }),
+    );
+    expect(mocks.imagesEdit.mock.calls[0]?.[0]).not.toHaveProperty(
+      "input_fidelity",
+    );
     expect(mocks.imagesEdit.mock.calls[0]?.[0].image).toHaveLength(1);
     expect(mocks.imagesEdit.mock.calls[0]?.[0].image[0]?.name).toBe(
       "song-anchor.webp",
@@ -391,4 +411,26 @@ describe("runSongGenerationWithOpenAiImages story-anchored generation", () => {
     expect(mocks.recordArtifact).not.toHaveBeenCalled();
     expect(mocks.markCompleted).not.toHaveBeenCalled();
   });
+});
+
+test("generates a legacy verse using the configured image model and settings", async () => {
+  vi.stubEnv("OPENAI_IMAGE_MODEL", "gpt-image-2.6-flare");
+  vi.stubEnv("OPENAI_IMAGE_SIZE", "1792x1024");
+  vi.stubEnv("OPENAI_IMAGE_QUALITY", "standard");
+
+  await runSongGenerationWithOpenAiImages(
+    createContext(0, createRun({ method: "legacy" })),
+  );
+
+  expect(mocks.imagesGenerate).toHaveBeenCalledWith(
+    expect.objectContaining({
+      model: "gpt-image-2.6-flare",
+      size: "1792x1024",
+      quality: "medium",
+      output_format: "png",
+    }),
+  );
+  expect(mocks.responsesCreate).not.toHaveBeenCalled();
+  expect(mocks.imagesEdit).not.toHaveBeenCalled();
+  expect(mocks.markCompleted).toHaveBeenCalledWith("job-1");
 });

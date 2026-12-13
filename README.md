@@ -36,3 +36,5 @@ The project aims to bring song culture back into everyday family life through ar
 - `legacy` uses the existing verse-by-verse OpenAI image prompt. `story_anchored` first creates a structured whole-song plan and a canonical cast/world reference image, then uses that reference and the previous generated verse to preserve continuity.
 - Generated runs are staged. Admins can preview and explicitly activate a ready run from `/admin/songs`; active and published verse images remain unchanged until then.
 - Configure `OPENAI_API_KEY`. Optional overrides are `OPENAI_IMAGE_MODEL`, `OPENAI_IMAGE_SIZE`, `OPENAI_IMAGE_QUALITY`, and `OPENAI_STORY_PLANNING_MODEL`.
+- Story planning defaults to `gpt-6.1-terra` and illustrations to `gpt-image-2.6-sunburst`. Remove or update model overrides that still point at `gpt-5-mini` or `gpt-image-1`.
+- Legacy image settings `256x256` and `512x512` use `1024x1024`. Quality settings `standard` and `hd` use `medium` and `high`, respectively.
