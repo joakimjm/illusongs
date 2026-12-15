@@ -25,6 +25,21 @@ const OPENAI_DEFAULT_STORY_PLANNING_MODEL = "gpt-6.1-terra";
 const OPENAI_DEFAULT_IMAGE_SIZE = "1024x1536";
 const OPENAI_DEFAULT_IMAGE_QUALITY = "high";
 
+const RETIRED_IMAGE_MODELS = new Set([
+  "dall-e-2",
+  "dall-e-3",
+  "gpt-image-1",
+  "gpt-image-1-mini",
+  "gpt-image-1.5",
+  "gpt-image-1.5-2025-12-16",
+  "chatgpt-image-latest",
+]);
+
+const RETIRED_STORY_PLANNING_MODELS = new Set([
+  "gpt-5-mini",
+  "gpt-5-mini-2025-08-07",
+]);
+
 const pickOrDefault = <TValue extends string>(
   value: string,
   allowed: ReadonlyArray<TValue>,
@@ -39,7 +54,9 @@ export const getOpenAiImageModel = (): string => {
     "OPENAI_IMAGE_MODEL",
     OPENAI_DEFAULT_IMAGE_MODEL,
   ).trim();
-  return value.length > 0 ? value : OPENAI_DEFAULT_IMAGE_MODEL;
+  return value && !RETIRED_IMAGE_MODELS.has(value)
+    ? value
+    : OPENAI_DEFAULT_IMAGE_MODEL;
 };
 
 export const getOpenAiStoryPlanningModel = (): string => {
@@ -47,7 +64,9 @@ export const getOpenAiStoryPlanningModel = (): string => {
     "OPENAI_STORY_PLANNING_MODEL",
     OPENAI_DEFAULT_STORY_PLANNING_MODEL,
   ).trim();
-  return value.length > 0 ? value : OPENAI_DEFAULT_STORY_PLANNING_MODEL;
+  return value && !RETIRED_STORY_PLANNING_MODELS.has(value)
+    ? value
+    : OPENAI_DEFAULT_STORY_PLANNING_MODEL;
 };
 
 export const getOpenAiImageSize = () => {

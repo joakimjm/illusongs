@@ -96,12 +96,33 @@ test("getOpenAiImageModel returns configured model or default", () => {
   expect(getOpenAiImageModel()).toBe("gpt-image-2.6-flare");
 });
 
+test.each([
+  "dall-e-2",
+  "dall-e-3",
+  "gpt-image-1",
+  "gpt-image-1-mini",
+  "gpt-image-1.5",
+  "gpt-image-1.5-2025-12-16",
+  "chatgpt-image-latest",
+])("getOpenAiImageModel replaces retired model %s", (model) => {
+  setEnv("OPENAI_IMAGE_MODEL", model);
+  expect(getOpenAiImageModel()).toBe("gpt-image-2.6-sunburst");
+});
+
 test("getOpenAiStoryPlanningModel returns configured model or default", () => {
   expect(getOpenAiStoryPlanningModel()).toBe("gpt-6.1-terra");
 
   setEnv("OPENAI_STORY_PLANNING_MODEL", "gpt-6-luna");
   expect(getOpenAiStoryPlanningModel()).toBe("gpt-6-luna");
 });
+
+test.each(["gpt-5-mini", "gpt-5-mini-2025-08-07"])(
+  "getOpenAiStoryPlanningModel replaces retired model %s",
+  (model) => {
+    setEnv("OPENAI_STORY_PLANNING_MODEL", model);
+    expect(getOpenAiStoryPlanningModel()).toBe("gpt-6.1-terra");
+  },
+);
 
 test("getOpenAiImageApiKey reads required secret", () => {
   setEnv("OPENAI_API_KEY", "test-key");
